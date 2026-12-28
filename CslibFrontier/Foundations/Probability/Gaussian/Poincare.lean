@@ -562,10 +562,11 @@ private theorem logSumExp_hasFDerivAt_and_bound {α ι : Type*} [Fintype ι]
       _ = L := by rw [← sum_mul, Cslib.ForMathlib.sum_softmax_eq_one, one_mul]
   refine ⟨hf_d, hgrad_cont, hgrad_bd, fun z => ?_⟩
   have hsup : Finset.univ.sup' Finset.univ_nonempty (fun w : ↥S => ⟪v w.val, z⟫) =
-      S.sup' hS (fun w => ⟪v w, z⟫) := by
-    refine le_antisymm (Finset.sup'_le _ _ fun w _ => Finset.le_sup' (fun u => ⟪v u, z⟫) w.property)
-      (Finset.sup'_le _ _ fun w hw =>
-        Finset.le_sup' (fun u : ↥S => ⟪v u.val, z⟫) (Finset.mem_univ ⟨w, hw⟩))
+      S.sup' hS (fun w => ⟪v w, z⟫) :=
+    (Finset.sup'_congr _ (Finset.univ_eq_attach (s := S)) fun _ _ => rfl).trans <|
+      (Finset.sup'_comp_eq_map (f := Function.Embedding.subtype (· ∈ S))
+        (g := fun w => ⟪v w, z⟫) _).trans
+      (Finset.sup'_congr _ Finset.attach_map_val fun _ _ => rfl)
   have hlo := hsup ▸ Cslib.ForMathlib.sup'_le_tempLogSumExp hβ (fun w : ↥S => ⟪v w.val, z⟫)
   have hhi := Cslib.ForMathlib.tempLogSumExp_le_sup'_add hβ.ne' (fun w : ↥S => ⟪v w.val, z⟫)
   rw [hsup, Fintype.card_coe, ← div_eq_inv_mul] at hhi
