@@ -88,6 +88,7 @@ private theorem abs_lse_sub_le {a : ι → ℝ} {β : ℝ} (hβ : 0 ≤ β)
 private theorem abs_lse_le (h : ∀ i, |f i| ≤ M) : |logSumExp f| ≤ M + log (Fintype.card ι) := by
   simpa using abs_lse_sub_le (f := f) (a := 0) le_rfl (by simpa using h)
 
+omit [Nonempty ι] in
 private theorem hasDerivAt_lse {γ : ℝ → ι → ℝ} {s : ℝ}
     (h : ∀ i, HasDerivAt (γ · i) (d i) s) :
     HasDerivAt (fun s => logSumExp (γ s)) (smean (γ s) d) s := by
@@ -95,10 +96,14 @@ private theorem hasDerivAt_lse {γ : ℝ → ι → ℝ} {s : ℝ}
   simp only [smean_apply, FunLike.coe_sum, Finset.sum_apply, smul_apply,
     ContinuousLinearMap.proj_apply, smul_eq_mul]
 
+omit [Nonempty ι] in
 private theorem hasDerivAt_smax {γ : ℝ → ι → ℝ} {s : ℝ}
     (h : ∀ i, HasDerivAt (γ · i) (d i) s) (i : ι) :
     HasDerivAt (fun s => softmax (γ s) i) (softmax (γ s) i * (d i - smean (γ s) d)) s := by
-  simpa only [softmax_eq_exp_sub_logSumExp] using ((h i).fun_sub (hasDerivAt_lse h)).exp
+  refine ((hasFDerivAt_softmax_apply (γ s) i).comp_hasDerivAt s (hasDerivAt_pi.mpr h)).congr_deriv
+    ?_
+  simp only [smean_apply, smul_apply, sub_apply, ContinuousLinearMap.proj_apply, FunLike.coe_sum,
+    Finset.sum_apply, smul_eq_mul]
 
 end SmoothMax
 
@@ -225,12 +230,14 @@ private theorem mul_gweightMean_glogSlope_nonpos (hε : |ε| = 1) (z n : U → V
     nlinarith [mul_nonpos_of_nonneg_of_nonpos (softmax_nonneg (innerMax (-1) z) u) hDu,
       softmax_nonneg (innerMax (-1) z) u, softmax_apply_le_one (innerMax (-1) z) u]
 
+omit [Nonempty U] [Nonempty V] in
 private theorem hasDerivAt_smoothMax {γ : ℝ → U → V → ℝ} {d : U → V → ℝ} {s : ℝ}
     (h : ∀ u v, HasDerivAt (γ · u v) (d u v) s) :
     HasDerivAt (fun s => smoothMax ε (γ s)) (ε * gweightMean ε (γ s) d) s := by
   rw [gweightMean, ← smul_eq_mul, ← map_smul]
   exact hasDerivAt_lse fun u => (hasDerivAt_lse (h u)).const_mul ε
 
+omit [Nonempty U] [Nonempty V] in
 private theorem hasDerivAt_gweight {γ : ℝ → U → V → ℝ} {d : U → V → ℝ} {s : ℝ}
     (h : ∀ u v, HasDerivAt (γ · u v) (d u v) s) (u : U) (v : V) :
     HasDerivAt (fun s => gweight ε (γ s) u v)
@@ -272,7 +279,7 @@ private theorem integrable_smoothMax (x : U → V → E) :
       fun_prop)
     (.of_forall fun g => abs_smoothMax_le ε (abs_gproc_le x g))
 
-omit [Nonempty U] in
+omit [Nonempty U] [Nonempty V] in
 private theorem integrable_gweight_mul (x : U → V → E) (u : U) (v : V) {f : E → ℝ}
     (hf : Integrable f (stdGaussian E)) :
     Integrable (fun g => gweight ε (gproc x g) u v * f g) (stdGaussian E) :=
@@ -288,7 +295,7 @@ private theorem integrable_glogSlope (x : U → V → E) (w : E) (u : U) (v : V)
       fun_prop) _
     (.of_forall fun _ => abs_glogSlope_le ε (abs_gproc_le x w) u v)
 
-omit [Nonempty U] in
+omit [Nonempty U] [Nonempty V] in
 private theorem integral_gweightMean (x : U → V → E) {D : E → U → V → ℝ}
     (hD : ∀ u v, Integrable (D · u v) (stdGaussian E)) :
     ∫ g, gweightMean ε (gproc x g) (D g) ∂stdGaussian E =

@@ -26,11 +26,16 @@ Defines the log-sum-exp function `logSumExp z = log (∑ i, exp (z i))` and its 
 smooth-maximum form `tempLogSumExp β z = β⁻¹ * logSumExp (β • z)` over an arbitrary finite index
 type `ι`, building on `Cslib.ForMathlib.softmax` from `CslibFrontier.Foundations.Analysis.Softmax`.
 
-For empty `ι` or `β = 0`, `logSumExp` and `tempLogSumExp` evaluate to `0` through the totalized
-defaults `Real.log 0 = 0` and `0⁻¹ = 0`; theorems governing their analytic and order properties
-therefore carry explicit `[Nonempty ι]` and `0 < β` (or `β ≠ 0`) hypotheses, except
-`contDiff_tempLogSumExp` and `continuous_tempLogSumExp`, which omit `β ≠ 0` for `@[fun_prop]`
-because `tempLogSumExp 0` is identically `0`.
+Zero-case conventions:
+* When `ι` is empty, both `logSumExp` and `tempLogSumExp β` are identically `0` (via
+  `Real.log 0 = 0`), so smoothness, continuity, Fréchet derivatives, supporting-hyperplane
+  inequalities, and convexity hold without `[Nonempty ι]`, whereas `exp_logSumExp`,
+  `logSumExp_add_const`, and the `sup'` sandwich bounds require `[Nonempty ι]`.
+* When `β = 0`, `tempLogSumExp 0` is identically `0` (via `0⁻¹ = 0`), whereas `logSumExp 0` on a
+  nonempty `ι` is `log |ι|` (e.g. `log 2` for `|ι| = 2`). Hence `convexOn_tempLogSumExp` holds for
+  `0 ≤ β` and `contDiff_tempLogSumExp` / `continuous_tempLogSumExp` hold for all `β`, while
+  `hasFDerivAt_tempLogSumExp` and `tempLogSumExp_le_sup'_add` require `β ≠ 0` and
+  `tempLogSumExp_add_sum_softmax_le` requires `0 < β`.
 
 No `CslibFrontierResults/` entry is claimed.
 
@@ -113,13 +118,6 @@ theorem logSumExp_add_const [Nonempty ι] (z : ι → ℝ) (c : ℝ) :
   simp only [logSumExp_def, exp_add, ← Finset.sum_mul]
   rw [log_mul (sum_exp_pos z).ne' (exp_pos c).ne', log_exp]
 
-/-- Shift invariance of `softmax`: adding a constant `c` to every coordinate leaves `softmax`
-unchanged. -/
-theorem softmax_add_const (z : ι → ℝ) (c : ℝ) :
-    softmax (fun i => z i + c) = softmax z := by
-  ext i
-  simpa [sub_neg_eq_add] using softmax_sub_const z (-c) i
-
 /-- Every coordinate `z i` is at most `logSumExp z`. -/
 theorem le_logSumExp (z : ι → ℝ) (i : ι) : z i ≤ logSumExp z := by
   have h : exp (z i - logSumExp z) ≤ 1 :=
@@ -199,55 +197,59 @@ theorem one_sub_softmax_le_of_forall_le_sub (z : ι → ℝ) (i : ι) {c : ℝ}
         rw [Finset.sum_const, nsmul_eq_mul, Finset.card_erase_of_mem (Finset.mem_univ i),
           Finset.card_univ, Nat.cast_sub Fintype.card_pos, Nat.cast_one]
 
-/-- `logSumExp` is `C^n` on any nonempty finite index type. -/
+/-- `logSumExp` is `C^n` on any finite index type (identically `0` when `ι` is empty). -/
 @[fun_prop]
-theorem contDiff_logSumExp [Nonempty ι] {n : WithTop ℕ∞} :
-    ContDiff ℝ n (logSumExp (ι := ι)) :=
-  (ContDiff.sum fun i _ => (contDiff_apply ℝ (fun _ : ι => ℝ) i).exp).log
-    fun z => (sum_exp_pos z).ne'
+theorem contDiff_logSumExp {n : WithTop ℕ∞} : ContDiff ℝ n (logSumExp (ι := ι)) := by
+  rcases isEmpty_or_nonempty ι with _ | _
+  · have h : logSumExp (ι := ι) = fun _ => 0 := funext fun z => by simp [logSumExp]
+    rw [h]
+    exact contDiff_const
+  · exact (ContDiff.sum fun i _ => (contDiff_apply ℝ (fun _ : ι => ℝ) i).exp).log
+      fun z => (sum_exp_pos z).ne'
 
-/-- `tempLogSumExp β` is `C^n` on any nonempty finite index type. -/
+/-- `tempLogSumExp β` is `C^n` on any finite index type for every `β`. -/
 @[fun_prop]
-theorem contDiff_tempLogSumExp [Nonempty ι] {n : WithTop ℕ∞} (β : ℝ) :
+theorem contDiff_tempLogSumExp {n : WithTop ℕ∞} (β : ℝ) :
     ContDiff ℝ n (tempLogSumExp (ι := ι) β) := by
   have h : tempLogSumExp (ι := ι) β = fun z => β⁻¹ * logSumExp (β • z) := rfl
   rw [h]
   exact contDiff_const.mul (contDiff_logSumExp.comp (contDiff_id.const_smul β))
 
-/-- `logSumExp` is continuous on any nonempty finite index type. -/
+/-- `logSumExp` is continuous on any finite index type. -/
 @[fun_prop]
-theorem continuous_logSumExp [Nonempty ι] : Continuous (logSumExp (ι := ι)) :=
+theorem continuous_logSumExp : Continuous (logSumExp (ι := ι)) :=
   (contDiff_logSumExp (n := 0)).continuous
 
-/-- `tempLogSumExp β` is continuous on any nonempty finite index type. -/
+/-- `tempLogSumExp β` is continuous on any finite index type for every `β`. -/
 @[fun_prop]
-theorem continuous_tempLogSumExp [Nonempty ι] (β : ℝ) :
-    Continuous (tempLogSumExp (ι := ι) β) :=
+theorem continuous_tempLogSumExp (β : ℝ) : Continuous (tempLogSumExp (ι := ι) β) :=
   (contDiff_tempLogSumExp (n := 0) β).continuous
 
 /-- `softmax` is continuous as a map `(ι → ℝ) → (ι → ℝ)`. -/
 @[fun_prop]
 theorem continuous_softmax : Continuous (softmax (ι := ι)) := by
   refine continuous_pi fun i => ?_
-  have : Nonempty ι := ⟨i⟩
   simp_rw [softmax_eq_exp_sub_logSumExp]
   exact ((continuous_apply i).sub continuous_logSumExp).rexp
 
 /-- Fréchet derivative of `logSumExp` at `z`: `v ↦ ∑ i, softmax z i * v i`. -/
-theorem hasFDerivAt_logSumExp [Nonempty ι] (z : ι → ℝ) :
+theorem hasFDerivAt_logSumExp (z : ι → ℝ) :
     HasFDerivAt (logSumExp (ι := ι))
       (∑ i : ι, softmax z i • ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : ι => ℝ) i) z := by
-  have hsum : HasFDerivAt (fun x : ι → ℝ => ∑ i : ι, exp (x i))
-      (∑ i : ι, exp (z i) • ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : ι => ℝ) i) z :=
-    HasFDerivAt.fun_sum fun i _ => (hasFDerivAt_apply i z).exp
-  refine (hsum.log (sum_exp_pos z).ne').congr_fderiv ?_
-  rw [Finset.smul_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [smul_smul, softmax, div_eq_inv_mul]
+  rcases isEmpty_or_nonempty ι with _ | _
+  · have h : logSumExp (ι := ι) = fun _ => 0 := funext fun x => by simp [logSumExp]
+    simpa [h] using hasFDerivAt_const (0 : ℝ) z
+  · have hsum : HasFDerivAt (fun x : ι → ℝ => ∑ i : ι, exp (x i))
+        (∑ i : ι, exp (z i) • ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : ι => ℝ) i) z :=
+      HasFDerivAt.fun_sum fun i _ => (hasFDerivAt_apply i z).exp
+    refine (hsum.log (sum_exp_pos z).ne').congr_fderiv ?_
+    rw [Finset.smul_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [smul_smul, softmax, div_eq_inv_mul]
 
 /-- Fréchet derivative of `tempLogSumExp β` at `z` for `β ≠ 0`:
 `v ↦ ∑ i, softmax (β • z) i * v i`. -/
-theorem hasFDerivAt_tempLogSumExp [Nonempty ι] {β : ℝ} (hβ : β ≠ 0) (z : ι → ℝ) :
+theorem hasFDerivAt_tempLogSumExp {β : ℝ} (hβ : β ≠ 0) (z : ι → ℝ) :
     HasFDerivAt (tempLogSumExp (ι := ι) β)
       (∑ i : ι, softmax (β • z) i •
         ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : ι => ℝ) i) z := by
@@ -267,27 +269,28 @@ theorem hasFDerivAt_softmax_apply (z : ι → ℝ) (i : ι) :
     HasFDerivAt (fun x : ι → ℝ => softmax x i)
       (softmax z i • (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : ι => ℝ) i -
         ∑ j : ι, softmax z j • ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : ι => ℝ) j)) z := by
-  have : Nonempty ι := ⟨i⟩
   have h := ((hasFDerivAt_apply (𝕜 := ℝ) i z).fun_sub (hasFDerivAt_logSumExp z)).exp
   rw [← softmax_eq_exp_sub_logSumExp z i] at h
   exact h.congr_of_eventuallyEq (Filter.Eventually.of_forall fun x =>
     softmax_eq_exp_sub_logSumExp x i)
 
 /-- First-order convexity (subgradient) inequality for `logSumExp`. -/
-theorem logSumExp_add_sum_softmax_le [Nonempty ι] (x y : ι → ℝ) :
+theorem logSumExp_add_sum_softmax_le (x y : ι → ℝ) :
     logSumExp x + ∑ i : ι, softmax x i * (y i - x i) ≤ logSumExp y := by
-  have hj := convexOn_exp.map_sum_le (t := Finset.univ) (w := softmax x) (p := fun i => y i - x i)
-    (fun i _ => softmax_nonneg x i) (sum_softmax_eq_one x) (fun _ _ => Set.mem_univ _)
-  have hrhs : ∑ i : ι, softmax x i * exp (y i - x i) = exp (logSumExp y - logSumExp x) := by
-    rw [exp_sub, exp_logSumExp, exp_logSumExp, Finset.sum_div]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [softmax, div_mul_eq_mul_div, ← exp_add, add_sub_cancel]
-  simp only [smul_eq_mul] at hj
-  rw [hrhs] at hj
-  linarith [exp_le_exp.mp hj]
+  rcases isEmpty_or_nonempty ι with _ | _
+  · simp [logSumExp]
+  · have hj := convexOn_exp.map_sum_le (t := Finset.univ) (w := softmax x) (p := fun i => y i - x i)
+      (fun i _ => softmax_nonneg x i) (sum_softmax_eq_one x) (fun _ _ => Set.mem_univ _)
+    have hrhs : ∑ i : ι, softmax x i * exp (y i - x i) = exp (logSumExp y - logSumExp x) := by
+      rw [exp_sub, exp_logSumExp, exp_logSumExp, Finset.sum_div]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      rw [softmax, div_mul_eq_mul_div, ← exp_add, add_sub_cancel]
+    simp only [smul_eq_mul] at hj
+    rw [hrhs] at hj
+    linarith [exp_le_exp.mp hj]
 
 /-- First-order convexity (subgradient) inequality for `tempLogSumExp β` when `0 < β`. -/
-theorem tempLogSumExp_add_sum_softmax_le [Nonempty ι] {β : ℝ} (hβ : 0 < β) (x y : ι → ℝ) :
+theorem tempLogSumExp_add_sum_softmax_le {β : ℝ} (hβ : 0 < β) (x y : ι → ℝ) :
     tempLogSumExp β x + ∑ i : ι, softmax (β • x) i * (y i - x i) ≤ tempLogSumExp β y := by
   have h := logSumExp_add_sum_softmax_le (β • x) (β • y)
   have hmul : ∑ i : ι, softmax (β • x) i * ((β • y) i - (β • x) i) =
@@ -300,8 +303,8 @@ theorem tempLogSumExp_add_sum_softmax_le [Nonempty ι] {β : ℝ} (hβ : 0 < β)
   have h' := mul_le_mul_of_nonneg_left h (inv_nonneg.mpr hβ.le)
   rwa [mul_add, inv_mul_cancel_left₀ hβ.ne'] at h'
 
-/-- `logSumExp` is convex on `ι → ℝ` for every nonempty finite type `ι`. -/
-theorem convexOn_logSumExp [Nonempty ι] : ConvexOn ℝ Set.univ (logSumExp (ι := ι)) :=
+/-- `logSumExp` is convex on `ι → ℝ` for every finite type `ι`. -/
+theorem convexOn_logSumExp : ConvexOn ℝ Set.univ (logSumExp (ι := ι)) :=
   convexOn_of_forall_add_le
     (g := fun x => ∑ i : ι, softmax x i •
       ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : ι => ℝ) i)
@@ -310,15 +313,19 @@ theorem convexOn_logSumExp [Nonempty ι] : ConvexOn ℝ Set.univ (logSumExp (ι 
         ContinuousLinearMap.proj_apply, Pi.sub_apply, smul_eq_mul] using
         logSumExp_add_sum_softmax_le x y
 
-/-- `tempLogSumExp β` is convex on `ι → ℝ` for every nonempty finite type `ι` and `0 < β`. -/
-theorem convexOn_tempLogSumExp [Nonempty ι] {β : ℝ} (hβ : 0 < β) :
+/-- `tempLogSumExp β` is convex on `ι → ℝ` for every finite type `ι` and `0 ≤ β`. -/
+theorem convexOn_tempLogSumExp {β : ℝ} (hβ : 0 ≤ β) :
     ConvexOn ℝ Set.univ (tempLogSumExp (ι := ι) β) := by
-  have h := ((convexOn_logSumExp (ι := ι)).comp_linearMap
-    (β • LinearMap.id : (ι → ℝ) →ₗ[ℝ] ι → ℝ)).smul (inv_nonneg.mpr hβ.le)
-  have heq : (fun x => β⁻¹ • (logSumExp ∘ ⇑(β • LinearMap.id : (ι → ℝ) →ₗ[ℝ] ι → ℝ)) x) =
-      tempLogSumExp β := by
-    ext x
-    simp [tempLogSumExp_eq_inv_mul_logSumExp]
-  rwa [Set.preimage_univ, heq] at h
+  rcases hβ.eq_or_lt with rfl | hpos
+  · have h : tempLogSumExp (ι := ι) 0 = fun _ => 0 := funext fun x => by simp [tempLogSumExp]
+    rw [h]
+    exact convexOn_const 0 convex_univ
+  · have h := ((convexOn_logSumExp (ι := ι)).comp_linearMap
+      (β • LinearMap.id : (ι → ℝ) →ₗ[ℝ] ι → ℝ)).smul (inv_nonneg.mpr hpos.le)
+    have heq : (fun x => β⁻¹ • (logSumExp ∘ ⇑(β • LinearMap.id : (ι → ℝ) →ₗ[ℝ] ι → ℝ)) x) =
+        tempLogSumExp β := by
+      ext x
+      simp [tempLogSumExp_eq_inv_mul_logSumExp]
+    rwa [Set.preimage_univ, heq] at h
 
 end Cslib.ForMathlib

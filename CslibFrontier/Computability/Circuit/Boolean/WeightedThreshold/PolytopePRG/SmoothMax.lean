@@ -23,12 +23,11 @@ import Mathlib.Tactic.Ring
 /-!
 # CCK13 Smooth-Max, Dimension-Free Third-Derivative Tensor, and `C³` Step Smoothing
 
-Formalizes the Chernozhukov–Chetverikov–Kato smooth-max function
-`smax β u = β⁻¹ * log (∑ j, exp (β * u j))` ([ChernozhukovChetverikovKato2013, Lemma A.2]), its
-exact third partial derivative tensor `d3Smax` (`hasDerivAt_smax_line_d3Smax`) with dimension-free
-`ℓ¹` bound `∑ j, ∑ k, ∑ l, |d3Smax β u j k l| ≤ 6 * β ^ 2` (`sum_abs_d3Smax_le`), and its
-composition with a `C³` 3-fold moving-average step smoothing `smoothStep3`
-(`abs_stepSmoothing_smax_add_sub_taylor_le`).
+Formalizes the third-derivative tensor `d3Smax` (`hasDerivAt_smax_line_d3Smax`) with dimension-free
+`ℓ¹` bound `∑ j, ∑ k, ∑ l, |d3Smax β u j k l| ≤ 6 * β ^ 2` (`sum_abs_d3Smax_le`) for the
+Chernozhukov–Chetverikov–Kato smooth-max function `Cslib.ForMathlib.tempLogSumExp β u`
+([ChernozhukovChetverikovKato2013, Lemma A.2]), and its composition with a `C³` 3-fold
+moving-average step smoothing `smoothStep3` (`abs_stepSmoothing_smax_add_sub_taylor_le`).
 
 ## References
 
@@ -47,39 +46,17 @@ open scoped BigOperators
 
 section SmoothMax
 
-/-- The CCK13 smooth-max `smax β u = β⁻¹ * log (∑ j, exp (β * u j))` on `Fin m → ℝ`. -/
-@[expose] noncomputable def smax {m : ℕ} (β : ℝ) (u : Fin m → ℝ) : ℝ :=
-  Cslib.ForMathlib.tempLogSumExp β u
-
 /-- The softmax probability distribution `p_j = exp (β * u j) / ∑ k, exp (β * u k)`. -/
 @[expose] noncomputable def softmax {m : ℕ} (β : ℝ) (u : Fin m → ℝ) (j : Fin m) : ℝ :=
   Cslib.ForMathlib.softmax (fun k => β * u k) j
 
-/-- Exact third partial derivative tensor `∂_j ∂_k ∂_l smax β u`
+/-- Exact third partial derivative tensor `∂_j ∂_k ∂_l (tempLogSumExp β) u`
 ([ChernozhukovChetverikovKato2013, Lemma A.2]). -/
 @[expose] noncomputable def d3Smax {m : ℕ} (β : ℝ) (u : Fin m → ℝ) (j k l : Fin m) : ℝ :=
   let p := softmax β u
   let δ (a b : Fin m) : ℝ := if a = b then 1 else 0
   β ^ 2 * (p j * δ j k * δ j l - p j * p l * δ j k - p j * p k * δ j l -
     p j * p k * δ k l + 2 * p j * p k * p l)
-
-/-- Continuity of `smax β` on `Fin m → ℝ` for `m > 0`. -/
-theorem continuous_smax {m : ℕ} (hm : 0 < m) (β : ℝ) :
-    Continuous (smax β : (Fin m → ℝ) → ℝ) :=
-  have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-  Cslib.ForMathlib.continuous_tempLogSumExp β
-
-/-- Lower sandwich of `smax`: every coordinate `u j` is at most `smax β u` when `β > 0`. -/
-theorem le_smax {m : ℕ} {β : ℝ} (hβ : 0 < β) (u : Fin m → ℝ) (j : Fin m) :
-    u j ≤ smax β u :=
-  Cslib.ForMathlib.le_tempLogSumExp hβ u j
-
-/-- Upper sandwich of `smax`: `smax β u ≤ sup' u + log m / β` when `m > 0` and `β > 0`. -/
-theorem smax_le_sup'_add {m : ℕ} (hm : 0 < m) {β : ℝ} (hβ : 0 < β) (u : Fin m → ℝ) :
-    smax β u ≤ univ.sup' ⟨⟨0, hm⟩, mem_univ _⟩ u + Real.log m / β := by
-  have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-  simpa only [smax, Fintype.card_fin, div_eq_inv_mul] using
-    Cslib.ForMathlib.tempLogSumExp_le_sup'_add hβ.ne' u
 
 private theorem sum_d3_comb {m : ℕ} (p v : Fin m → ℝ) (s : ℝ) :
     let δ (a b : Fin m) : ℝ := if a = b then 1 else 0
@@ -185,16 +162,16 @@ private theorem weighted_var_eq {m : ℕ} (p v : Fin m → ℝ) (hp : ∑ j : Fi
   dsimp only [μ₁]
   ring
 
-/-- First directional derivatives of `smax β (u + t • v)` and `softmax β (u + t • v) j`. -/
-private theorem hasDerivAt_smax_and_softmax_line {m : ℕ} (hm : 0 < m) {β : ℝ} (hβ : 0 < β)
+/-- First directional derivatives of `tempLogSumExp β (u + t • v)` and
+`softmax β (u + t • v) j`. -/
+private theorem hasDerivAt_smax_and_softmax_line {m : ℕ} {β : ℝ} (hβ : 0 < β)
     (u v : Fin m → ℝ) :
-    let g (t : ℝ) : ℝ := smax β (fun j => u j + t * v j)
+    let g (t : ℝ) : ℝ := Cslib.ForMathlib.tempLogSumExp β (fun j => u j + t * v j)
     let p (t : ℝ) (j : Fin m) : ℝ := softmax β (fun k => u k + t * v k) j
     let g₁ (t : ℝ) : ℝ := ∑ j : Fin m, p t j * v j
     (∀ t, HasDerivAt g (g₁ t) t) ∧
     (∀ j t, HasDerivAt (fun s => p s j) (β * p t j * (v j - g₁ t)) t) := by
   intro g p g₁
-  have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
   have hline (t : ℝ) : HasDerivAt (fun s (j : Fin m) => u j + s * v j) v t :=
     hasDerivAt_pi.mpr fun j =>
       (((hasDerivAt_id t).mul_const (v j)).const_add (u j)).congr_deriv (one_mul _)
@@ -220,11 +197,11 @@ private theorem hasDerivAt_smax_and_softmax_line {m : ℕ} (hm : 0 < m) {β : �
     rw [hmul]
     ring
 
-/-- 1D directional derivatives of `g(t) = smax β (u + t • v)` up to order 3, together with
+/-- 1D directional derivatives of `g(t) = tempLogSumExp β (u + t • v)` up to order 3, together with
 `ContDiff ℝ 3 g` and uniform bounds in terms of `M = sup_j |v j|`. -/
 private theorem hasDerivAt_smax_line {m : ℕ} (hm : 0 < m) {β : ℝ} (hβ : 0 < β)
     (u v : Fin m → ℝ) :
-    let g (t : ℝ) : ℝ := smax β (fun j => u j + t * v j)
+    let g (t : ℝ) : ℝ := Cslib.ForMathlib.tempLogSumExp β (fun j => u j + t * v j)
     let p (t : ℝ) (j : Fin m) : ℝ := softmax β (fun k => u k + t * v k) j
     let g₁ (t : ℝ) : ℝ := ∑ j : Fin m, p t j * v j
     let g₂ (t : ℝ) : ℝ := β * ∑ j : Fin m, p t j * (v j - g₁ t) ^ 2
@@ -234,7 +211,7 @@ private theorem hasDerivAt_smax_line {m : ℕ} (hm : 0 < m) {β : ℝ} (hβ : 0 
     (∀ t, HasDerivAt g₂ (g₃ t) t) ∧
     ContDiff ℝ 3 g := by
   intro g p g₁ g₂ g₃
-  obtain ⟨hg₁, hp_d⟩ := hasDerivAt_smax_and_softmax_line hm hβ u v
+  obtain ⟨hg₁, hp_d⟩ := hasDerivAt_smax_and_softmax_line hβ u v
   have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
   have hg₂ (t : ℝ) : HasDerivAt g₁ (g₂ t) t := by
     refine (HasDerivAt.fun_sum fun j _ => (hp_d j t).mul_const (v j)).congr_deriv ?_
@@ -257,12 +234,12 @@ private theorem hasDerivAt_smax_line {m : ℕ} (hm : 0 < m) {β : ℝ} (hβ : 0 
     (Cslib.ForMathlib.contDiff_tempLogSumExp (ι := Fin m) β).comp
       (contDiff_pi.mpr fun j => contDiff_const.add (contDiff_id.mul contDiff_const))⟩
 
-/-- Directional derivatives of `g(t) = smax β (u + t • v)` up to order 3, linking the third
-directional derivative directly to the contracted tensor `d3Smax`
+/-- Directional derivatives of `g(t) = tempLogSumExp β (u + t • v)` up to order 3, linking the
+third directional derivative directly to the contracted tensor `d3Smax`
 ([ChernozhukovChetverikovKato2013, Lemma A.2]). -/
 theorem hasDerivAt_smax_line_d3Smax {m : ℕ} (hm : 0 < m) {β : ℝ} (hβ : 0 < β)
     (u v : Fin m → ℝ) :
-    let g (t : ℝ) : ℝ := smax β (fun j => u j + t * v j)
+    let g (t : ℝ) : ℝ := Cslib.ForMathlib.tempLogSumExp β (fun j => u j + t * v j)
     let p (t : ℝ) (j : Fin m) : ℝ := softmax β (fun k => u k + t * v k) j
     let g₁ (t : ℝ) : ℝ := ∑ j : Fin m, p t j * v j
     let g₂ (t : ℝ) : ℝ := β * ∑ j : Fin m, p t j * (v j - g₁ t) ^ 2
@@ -400,10 +377,11 @@ private theorem abs_smax_line_derivs_le {m : ℕ} (hm : 0 < m) {β : ℝ} (hβ :
           exacts [hmom 3, hmom 2]
       _ = 6 * M ^ 3 := by ring
 
-/-- **CCK13 directional third-order Taylor remainder for `ψ ∘ smax β`**:
+/-- **CCK13 directional third-order Taylor remainder for `ψ ∘ tempLogSumExp β`**:
 for `ψ = smoothStep3 u₀ h` (`h > 0`), `β > 0`, `m > 0`, and any `u, v : Fin m → ℝ` with
-`M = univ.sup' _ (fun j => |v j|)`, the composition `F(t) = ψ (smax β (u + t • v))` satisfies
-`|ψ (smax β (u + v)) - (ψ (smax β u) + L₁ u v + Q₂ u v)| ≤
+`M = univ.sup' _ (fun j => |v j|)`, the composition `F(t) = ψ (tempLogSumExp β (u + t • v))`
+satisfies
+`|ψ (tempLogSumExp β (u + v)) - (ψ (tempLogSumExp β u) + L₁ u v + Q₂ u v)| ≤
   (4 / h ^ 3 + 6 * β / h ^ 2 + 6 * β ^ 2 / h) / 6 * M ^ 3`,
 where `L₁ u v` is linear in `v` and `Q₂ u v` is quadratic in `v`! -/
 theorem abs_stepSmoothing_smax_add_sub_taylor_le {m : ℕ} (hm : 0 < m)
@@ -411,16 +389,18 @@ theorem abs_stepSmoothing_smax_add_sub_taylor_le {m : ℕ} (hm : 0 < m)
     let ψ := smoothStep3 u₀ h
     let p := softmax β u
     let μ₁ := ∑ j : Fin m, p j * v j
-    let L₁ := iteratedDeriv 1 ψ (smax β u) * μ₁
-    let Q₂ := (iteratedDeriv 2 ψ (smax β u) * μ₁ ^ 2 +
-      iteratedDeriv 1 ψ (smax β u) * β * (∑ j : Fin m, p j * v j ^ 2 - μ₁ ^ 2)) / 2
+    let L₁ := iteratedDeriv 1 ψ (Cslib.ForMathlib.tempLogSumExp β u) * μ₁
+    let Q₂ := (iteratedDeriv 2 ψ (Cslib.ForMathlib.tempLogSumExp β u) * μ₁ ^ 2 +
+      iteratedDeriv 1 ψ (Cslib.ForMathlib.tempLogSumExp β u) * β *
+        (∑ j : Fin m, p j * v j ^ 2 - μ₁ ^ 2)) / 2
     let M := univ.sup' ⟨⟨0, hm⟩, mem_univ _⟩ fun j => |v j|
-    |ψ (smax β (fun j => u j + v j)) - (ψ (smax β u) + L₁ + Q₂)| ≤
+    |ψ (Cslib.ForMathlib.tempLogSumExp β (fun j => u j + v j)) -
+        (ψ (Cslib.ForMathlib.tempLogSumExp β u) + L₁ + Q₂)| ≤
       (4 / h ^ 3 + 6 * β / h ^ 2 + 6 * β ^ 2 / h) / 6 * M ^ 3 := by
   intro ψ p μ₁ L₁ Q₂ M
   have hM_nn : 0 ≤ M := (abs_nonneg (v ⟨0, hm⟩)).trans (le_sup' (fun j => |v j|) (mem_univ _))
   obtain ⟨hg₁, hg₂, hg₃, hg_c3⟩ := hasDerivAt_smax_line hm hβ u v
-  set g : ℝ → ℝ := fun t => smax β (fun j => u j + t * v j)
+  set g : ℝ → ℝ := fun t => Cslib.ForMathlib.tempLogSumExp β (fun j => u j + t * v j)
   set g₁ : ℝ → ℝ := fun t => ∑ j : Fin m, softmax β (fun k => u k + t * v k) j * v j
   set g₂ : ℝ → ℝ :=
     fun t => β * ∑ j : Fin m, softmax β (fun k => u k + t * v k) j * (v j - g₁ t) ^ 2
