@@ -16,10 +16,17 @@ import Mathlib.Topology.MetricSpace.Thickening
 /-!
 # Cluster-point sets of asymptotically regular sequences (Ostrowski's lemma)
 
+Compact-tail pseudometric generalization of Ostrowski's lemma (see Bauschke, Dao, and Moursi,
+[Lemma 2.6, p. 4](https://cmps-people.ok.ubc.ca/bauschke/Research/95.pdf#page=4), crediting
+Ostrowski's Theorem 26.1, with the classical finite-dimensional bounded case as Corollary 2.7).
+
 For a sequence `x : ℕ → X` in a pseudometric space that eventually lies in a compact set `K` and has
 vanishing step sizes `dist (x (t + 1)) (x t) → 0`, its set of cluster points
 `{y | MapClusterPt y atTop x}` (equivalently the singleton `omegaLimit` via
-`mem_omegaLimit_singleton_iff_mapClusterPt`) is compact and connected (in particular nonempty).
+`mem_omegaLimit_singleton_iff_mapClusterPt`) is compact and connected (in particular nonempty). In
+a metric space, `K` is closed and the cluster set lies in `K`; in a general pseudometric space, the
+proof yields containment in `closure K` (for instance, a constant sequence in a singleton can have
+more than one cluster point at distance zero).
 
 No `CslibFrontierResults/` entry is claimed.
 
@@ -27,9 +34,10 @@ No `CslibFrontierResults/` entry is claimed.
 
 * `Cslib.ForMathlib.isCompact_setOfPred_mapClusterPt`: if `x` eventually lies in a compact set `K`
   of an `R₁` space, then `{y | MapClusterPt y f x}` is compact.
-* `Cslib.ForMathlib.isConnected_setOfPred_mapClusterPt_of_tendsto_dist`: Ostrowski's lemma — if
-  `x : ℕ → X` eventually lies in a compact set `K` of a pseudometric space and
-  `dist (x (t + 1)) (x t) → 0`, then `{y | MapClusterPt y atTop x}` is connected (hence nonempty).
+* `Cslib.ForMathlib.isConnected_setOfPred_mapClusterPt_of_tendsto_dist`: compact-tail pseudometric
+  generalization of Ostrowski's lemma — if `x : ℕ → X` eventually lies in a compact set `K` of a
+  pseudometric space and `dist (x (t + 1)) (x t) → 0`, then `{y | MapClusterPt y atTop x}` is
+  connected (hence nonempty).
 -/
 
 public section
@@ -47,9 +55,12 @@ theorem isCompact_setOfPred_mapClusterPt {α X : Type*} [TopologicalSpace X] [R1
   hK.closure.of_isClosed_subset isClosed_setOfPred_clusterPt fun _ hy =>
     mem_closure_iff_clusterPt.mpr (ClusterPt.mono hy (le_principal_iff.mpr hmem))
 
-/-- **Ostrowski's lemma:** in a pseudometric space, if `x : ℕ → X` eventually stays in a compact
-set `K` and `dist (x (t + 1)) (x t) → 0`, then `{y | MapClusterPt y atTop x}` is connected (and
-therefore nonempty). -/
+/-- **Ostrowski's lemma (compact-tail pseudometric generalization):** in a pseudometric space, if
+`x : ℕ → X` eventually stays in a compact set `K` and `dist (x (t + 1)) (x t) → 0`, then
+`{y | MapClusterPt y atTop x}` is connected (and therefore nonempty). See Bauschke, Dao, and Moursi,
+[Lemma 2.6, p. 4](https://cmps-people.ok.ubc.ca/bauschke/Research/95.pdf#page=4) (crediting
+Ostrowski's Theorem 26.1; Corollary 2.7 for the classical finite-dimensional bounded case). In a
+metric space the cluster set lies in `K`; in a general pseudometric space it lies in `closure K`. -/
 theorem isConnected_setOfPred_mapClusterPt_of_tendsto_dist {X : Type*} [PseudoMetricSpace X]
     {K : Set X} (hK : IsCompact K) {x : ℕ → X} (hmem : ∀ᶠ t in atTop, x t ∈ K)
     (hstep : Tendsto (fun t => dist (x (t + 1)) (x t)) atTop (𝓝 0)) :
