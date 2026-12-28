@@ -99,7 +99,7 @@ variable {K : Type} [Field K] {X : Type*} [PseudoMetricSpace X] {k n d a : ℕ}
 theorem legBound_binaryWeights (θ : Fin n → ℝ) (i : Fin n) {r : ℝ} (hr : 0 < r) :
     PricedSpace.legBound r (univ : Finset Bool) univ_nonempty (binaryWeights θ i) =
       Real.transportCost r (θ i) := by
-  rw [PricedSpace.legBound_of_pos hr]
+  rw [PricedSpace.legBound, ite_eq_left hr]
   change r * Real.log (∑ b : Bool, Real.exp (binaryWeights θ i b / r)) = _
   rw [Fintype.sum_bool]
   simp [binaryWeights, Real.transportCost, Real.softplus, add_comm]

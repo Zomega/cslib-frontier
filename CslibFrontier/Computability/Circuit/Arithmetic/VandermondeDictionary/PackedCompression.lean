@@ -45,16 +45,15 @@ private theorem legBound_le_of_sum_exp_le {α : Type} {V : Finset α} (hV : V.No
   have hw (v) (hv : v ∈ V) : w v ≤ B :=
     Real.exp_le_exp.mp ((single_le_sum (f := fun i => Real.exp (w i))
       (fun _ _ => (Real.exp_pos _).le) hv).trans h)
-  by_cases hpos : 0 < r
-  · rw [PricedSpace.legBound_of_pos hpos, ← le_div_iff₀' hpos,
-      Real.log_le_iff_le_exp (sum_pos (fun _ _ => Real.exp_pos _) hV),
+  rw [PricedSpace.legBound]
+  split_ifs with hpos
+  · rw [← le_div_iff₀' hpos, Real.log_le_iff_le_exp (sum_pos (fun _ _ => Real.exp_pos _) hV),
       ← div_le_one (Real.exp_pos _), sum_div]
     refine le_trans (sum_le_sum fun v hv => ?_) ((sum_div V _ _).ge.trans
       ((div_le_one (Real.exp_pos _)).mpr h))
     rw [← Real.exp_sub, ← Real.exp_sub, ← sub_div, Real.exp_le_exp, div_le_iff₀ hpos]
     simpa only [mul_one] using mul_le_mul_of_nonpos_left hr (sub_nonpos.mpr (hw v hv))
-  · rw [PricedSpace.legBound, ite_eq_right hpos]
-    exact sup'_le _ _ hw
+  · exact sup'_le _ _ hw
 
 private theorem legBound_unit_le (θ : Fin q → ℝ) (V : Finset (Fin q → Fin b → Bool))
     (hV : V.Nonempty) {r : ℝ} (hr : r ≤ 1) :

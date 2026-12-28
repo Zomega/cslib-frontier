@@ -177,7 +177,7 @@ theorem legBound_retained_le (b : ℕ) (a : ℝ) (ha : 0 ≤ a) {r : ℝ} (hr : 
   · rw [PricedSpace.legBound, ite_eq_right (lt_irrefl _)]
     simp only [budget, Real.transportCost, zero_mul, sum_const_zero, mul_zero]
     exact sup'_le _ _ fun v _ => weight_le_zero θ v
-  · rw [PricedSpace.legBound_of_pos h]
+  · rw [PricedSpace.legBound, ite_eq_left h]
     exact mul_log_sum_exp_retained_le θ b a ha h
 
 end Cslib.PartyTensor.RowLetters

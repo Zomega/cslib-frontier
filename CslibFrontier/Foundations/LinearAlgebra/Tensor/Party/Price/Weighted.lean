@@ -7,7 +7,6 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSumExp
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
 
 /-!
@@ -134,16 +133,7 @@ variable [Field K] [Fintype I] [DecidableEq I] {X : Type*} [PseudoMetricSpace X]
 or `max_{v ∈ V} wt(v)` if `r = 0`. -/
 @[expose] noncomputable def legBound {α : Type} (r : ℝ) (V : Finset α) (hV : V.Nonempty)
     (wt : α → ℝ) : ℝ :=
-  if 0 < r then Cslib.ForMathlib.tempLogSumExp r⁻¹ (fun v : ↥V => wt v.val) else V.sup' hV wt
-
-/-- Positive-distance formula for `legBound`: `r * log (∑ v ∈ V, exp (wt v / r))`. -/
-theorem legBound_of_pos {α : Type} {r : ℝ} (hr : 0 < r) (V : Finset α) (hV : V.Nonempty)
-    (wt : α → ℝ) :
-    legBound r V hV wt = r * Real.log (∑ v ∈ V, Real.exp (wt v / r)) := by
-  rw [legBound, ite_eq_left hr, Cslib.ForMathlib.tempLogSumExp_def, inv_inv]
-  congr 2
-  rw [← Finset.sum_attach (s := V) (f := fun v => Real.exp (wt v / r))]
-  exact Finset.sum_congr rfl fun v _ => by rw [div_eq_inv_mul]
+  if 0 < r then r * Real.log (∑ v ∈ V, Real.exp (wt v / r)) else V.sup' hV wt
 
 /-- One leg: the transport cost of the words of weight `a`, plus `a`, is at most `h` times the
 bound of the leg. -/
@@ -152,7 +142,7 @@ private theorem mul_log_card_words_add_le {α : Type} {r : ℝ} (hr : 0 ≤ r)
     (hW : (words V wt h a).Nonempty) :
     r * Real.log (words V wt h a).card + a ≤ h * legBound r V hV wt := by
   rcases hr.lt_or_eq with hr | rfl
-  · rw [legBound_of_pos hr]
+  · rw [legBound, ite_eq_left hr]
     have hcard : (0 : ℝ) < (words V wt h a).card := by exact_mod_cast hW.card_pos
     have hle := Real.log_le_log (by positivity) (card_words_mul_exp_le V wt h a r)
     rw [Real.log_mul hcard.ne' (Real.exp_pos _).ne', Real.log_exp, Real.log_pow] at hle
