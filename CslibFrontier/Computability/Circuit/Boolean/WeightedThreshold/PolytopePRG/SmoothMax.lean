@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Analysis.Calculus.LipschitzSmoothing
-public import CslibFrontier.Foundations.Analysis.Softmax
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSumExp
 public import CslibFrontier.Init
-public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.Calculus.Taylor
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+import Mathlib.Analysis.Calculus.ContDiff.Operations
+import Mathlib.Analysis.Calculus.Deriv.Pow
+import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -48,7 +49,7 @@ section SmoothMax
 
 /-- The CCK13 smooth-max `smax β u = β⁻¹ * log (∑ j, exp (β * u j))` on `Fin m → ℝ`. -/
 @[expose] noncomputable def smax {m : ℕ} (β : ℝ) (u : Fin m → ℝ) : ℝ :=
-  β⁻¹ * Real.log (∑ j : Fin m, Real.exp (β * u j))
+  Cslib.ForMathlib.tempLogSumExp β u
 
 /-- The softmax probability distribution `p_j = exp (β * u j) / ∑ k, exp (β * u k)`. -/
 @[expose] noncomputable def softmax {m : ℕ} (β : ℝ) (u : Fin m → ℝ) (j : Fin m) : ℝ :=
@@ -62,35 +63,23 @@ section SmoothMax
   β ^ 2 * (p j * δ j k * δ j l - p j * p l * δ j k - p j * p k * δ j l -
     p j * p k * δ k l + 2 * p j * p k * p l)
 
-private theorem sum_exp_pos {m : ℕ} (hm : 0 < m) (β : ℝ) (u : Fin m → ℝ) :
-    0 < ∑ j : Fin m, Real.exp (β * u j) :=
-  sum_pos (fun _ _ => Real.exp_pos _) ⟨⟨0, hm⟩, mem_univ _⟩
-
 /-- Continuity of `smax β` on `Fin m → ℝ` for `m > 0`. -/
 theorem continuous_smax {m : ℕ} (hm : 0 < m) (β : ℝ) :
     Continuous (smax β : (Fin m → ℝ) → ℝ) :=
-  continuous_const.mul (Continuous.log (by fun_prop) fun x => (sum_exp_pos hm β x).ne')
+  have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+  Cslib.ForMathlib.continuous_tempLogSumExp β
 
 /-- Lower sandwich of `smax`: every coordinate `u j` is at most `smax β u` when `β > 0`. -/
 theorem le_smax {m : ℕ} {β : ℝ} (hβ : 0 < β) (u : Fin m → ℝ) (j : Fin m) :
-    u j ≤ smax β u := by
-  rw [smax, ← div_eq_inv_mul, le_div_iff₀ hβ, mul_comm, ← Real.log_exp (β * u j)]
-  exact Real.log_le_log (Real.exp_pos _)
-    (single_le_sum (f := fun k : Fin m => Real.exp (β * u k))
-      (fun _ _ => (Real.exp_pos _).le) (mem_univ j))
+    u j ≤ smax β u :=
+  Cslib.ForMathlib.le_tempLogSumExp hβ u j
 
 /-- Upper sandwich of `smax`: `smax β u ≤ sup' u + log m / β` when `m > 0` and `β > 0`. -/
 theorem smax_le_sup'_add {m : ℕ} (hm : 0 < m) {β : ℝ} (hβ : 0 < β) (u : Fin m → ℝ) :
     smax β u ≤ univ.sup' ⟨⟨0, hm⟩, mem_univ _⟩ u + Real.log m / β := by
-  set M := univ.sup' ⟨⟨0, hm⟩, mem_univ _⟩ u
-  have hsum : ∑ j : Fin m, Real.exp (β * u j) ≤ (m : ℝ) * Real.exp (β * M) :=
-    (sum_le_sum (g := fun _ => Real.exp (β * M)) fun j _ => Real.exp_le_exp.mpr
-      (mul_le_mul_of_nonneg_left (le_sup' u (mem_univ j)) hβ.le)).trans_eq
-      (by rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul])
-  have hlog := Real.log_le_log (sum_exp_pos hm β u) hsum
-  rw [Real.log_mul (Nat.cast_pos.mpr hm).ne' (Real.exp_pos _).ne', Real.log_exp] at hlog
-  rw [smax, ← div_eq_inv_mul, div_le_iff₀ hβ, add_mul, div_mul_cancel₀ _ hβ.ne']
-  linarith
+  have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+  simpa only [smax, Fintype.card_fin, div_eq_inv_mul] using
+    Cslib.ForMathlib.tempLogSumExp_le_sup'_add hβ.ne' u
 
 private theorem sum_d3_comb {m : ℕ} (p v : Fin m → ℝ) (s : ℝ) :
     let δ (a b : Fin m) : ℝ := if a = b then 1 else 0
@@ -205,28 +194,31 @@ private theorem hasDerivAt_smax_and_softmax_line {m : ℕ} (hm : 0 < m) {β : �
     (∀ t, HasDerivAt g (g₁ t) t) ∧
     (∀ j t, HasDerivAt (fun s => p s j) (β * p t j * (v j - g₁ t)) t) := by
   intro g p g₁
-  have hS_ne (t : ℝ) : (∑ j : Fin m, Real.exp (β * (u j + t * v j))) ≠ 0 := (sum_exp_pos hm β _).ne'
-  have hexp_d (j : Fin m) (t : ℝ) :
-      HasDerivAt (fun s => Real.exp (β * (u j + s * v j)))
-        (Real.exp (β * (u j + t * v j)) * (β * v j)) t :=
-    ((((hasDerivAt_id t).mul_const (v j)).const_add (u j)).congr_deriv (by ring)).const_mul β |>.exp
-  have hS_d (t : ℝ) :
-      HasDerivAt (fun s => ∑ j : Fin m, Real.exp (β * (u j + s * v j)))
-        (β * ∑ j : Fin m, Real.exp (β * (u j + t * v j)) * v j) t :=
-    (HasDerivAt.fun_sum fun j _ => hexp_d j t).congr_deriv <| by
+  have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+  have hline (t : ℝ) : HasDerivAt (fun s (j : Fin m) => u j + s * v j) v t :=
+    hasDerivAt_pi.mpr fun j =>
+      (((hasDerivAt_id t).mul_const (v j)).const_add (u j)).congr_deriv (one_mul _)
+  have hlineβ (t : ℝ) : HasDerivAt (fun s (j : Fin m) => β * (u j + s * v j)) (β • v) t :=
+    hasDerivAt_pi.mpr fun j =>
+      (((((hasDerivAt_id t).mul_const (v j)).const_add (u j)).const_mul β).congr_deriv
+        (by simp [Pi.smul_apply, smul_eq_mul]))
+  refine ⟨fun t => ?_, fun j t => ?_⟩
+  · refine ((Cslib.ForMathlib.hasFDerivAt_tempLogSumExp hβ.ne' _).comp_hasDerivAt t
+      (hline t)).congr_deriv ?_
+    simp only [FunLike.coe_sum, Finset.sum_apply, smul_apply, ContinuousLinearMap.proj_apply,
+      smul_eq_mul, g₁, p, softmax]
+    exact sum_congr rfl fun _ _ => rfl
+  · refine ((Cslib.ForMathlib.hasFDerivAt_softmax_apply _ j).comp_hasDerivAt t
+      (hlineβ t)).congr_deriv ?_
+    simp only [smul_apply, sub_apply, ContinuousLinearMap.proj_apply, FunLike.coe_sum,
+      Finset.sum_apply, Pi.smul_apply, smul_eq_mul, g₁, p, softmax]
+    have hmul : ∑ x : Fin m, Cslib.ForMathlib.softmax (fun k => β * (u k + t * v k)) x *
+        (β * v x) = β * ∑ x : Fin m, Cslib.ForMathlib.softmax (fun k => β * (u k + t * v k)) x *
+        v x := by
       rw [mul_sum]
       exact sum_congr rfl fun _ _ => by ring
-  have hg₁_div (t : ℝ) : g₁ t =
-      (∑ k : Fin m, Real.exp (β * (u k + t * v k)) * v k) /
-        ∑ k : Fin m, Real.exp (β * (u k + t * v k)) := by
-    simp only [g₁, p, softmax, Cslib.ForMathlib.softmax, div_mul_eq_mul_div, ← sum_div]
-  refine ⟨fun t => (((hS_d t).log (hS_ne t)).const_mul β⁻¹).congr_deriv ?_,
-    fun j t => ((hexp_d j t).div (hS_d t) (hS_ne t)).congr_deriv ?_⟩
-  · rw [hg₁_div t]
-    field_simp [hβ.ne', hS_ne t]
-  · dsimp only [p, softmax, Cslib.ForMathlib.softmax]
-    rw [hg₁_div t]
-    field_simp [hS_ne t]
+    rw [hmul]
+    ring
 
 /-- 1D directional derivatives of `g(t) = smax β (u + t • v)` up to order 3, together with
 `ContDiff ℝ 3 g` and uniform bounds in terms of `M = sup_j |v j|`. -/
@@ -262,8 +254,8 @@ private theorem hasDerivAt_smax_line {m : ℕ} (hm : 0 < m) {β : ℝ} (hβ : 0 
     simp only [sum_sub_distrib, ← mul_sum, hzero, mul_zero, sub_zero, g₃]
     ring
   exact ⟨hg₁, hg₂, hg₃,
-    contDiff_const.mul
-      ((ContDiff.sum fun _ _ => by fun_prop).log fun t => (sum_exp_pos hm β _).ne')⟩
+    (Cslib.ForMathlib.contDiff_tempLogSumExp (ι := Fin m) β).comp
+      (contDiff_pi.mpr fun j => contDiff_const.add (contDiff_id.mul contDiff_const))⟩
 
 /-- Directional derivatives of `g(t) = smax β (u + t • v)` up to order 3, linking the third
 directional derivative directly to the contracted tensor `d3Smax`
