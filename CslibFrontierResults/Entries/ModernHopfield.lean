@@ -30,8 +30,8 @@ register_result "modern-hopfield-energy-bounds" where
     E(ξ) ≤ β⁻¹ log |ι| + (1/2) ‖X‖² on convexHull ℝ (Set.range X) (0 < β; nonemptiness of ι \
     follows from membership in the convex hull), and E(ξ) ≤ 2 ‖X‖² for all ‖ξ‖ ≤ ‖X‖ (nonempty ι, \
     β ≠ 0; includes the convex hull via convexHull_min and convex_closedBall). The main-text \
-    prose in Section 2 omits the domain hypothesis on E ≤ 2 M²; a test witness in \
-    CslibFrontierTests/MachineLearning/Hopfield.lean shows it is needed. PDF page numbers were \
+    prose in Section 2 omits the domain hypothesis on E ≤ 2 M²; an inline witness in \
+    Modern.Basic shows it is needed. PDF page numbers were \
     not checked; locators reference the arXiv LaTeX source."
 
 

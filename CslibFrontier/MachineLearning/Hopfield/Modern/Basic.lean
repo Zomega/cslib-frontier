@@ -17,6 +17,7 @@ public import Mathlib.Topology.Connected.Basic
 import CslibFrontier.Foundations.Topology.Ostrowski
 import Mathlib.Analysis.InnerProductSpace.Calculus
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -142,9 +143,9 @@ theorem continuous_update (β : ℝ) (X : ι → E) : Continuous (update β X) :
   exact continuous_finsetSum Finset.univ fun i _ =>
     ((continuous_apply i).comp hsm).smul continuous_const
 
-/-- `energy β X` is continuous on nonempty `ι`. -/
+/-- `energy β X` is continuous. -/
 @[fun_prop]
-theorem continuous_energy [Nonempty ι] (β : ℝ) (X : ι → E) : Continuous (energy β X) := by
+theorem continuous_energy (β : ℝ) (X : ι → E) : Continuous (energy β X) := by
   have hlse : Continuous (fun ξ : E => tempLogSumExp β (fun i => ⟪X i, ξ⟫)) :=
     (continuous_tempLogSumExp β).comp (continuous_pi fun i => (innerSL ℝ (X i)).continuous)
   exact ((hlse.neg.add (continuous_const.mul (continuous_norm.pow 2))).add
@@ -173,11 +174,9 @@ theorem energy_le_log_add_half_sq {β : ℝ} (hβ : 0 < β) (X : ι → E) {ξ :
   have hhalf : convexHull ℝ (Set.range X) ⊆ {y : E | ⟪y, ξ⟫ ≤ s} :=
     convexHull_min
       (by rintro _ ⟨i, rfl⟩; exact Finset.le_sup' (fun j => ⟪X j, ξ⟫) (Finset.mem_univ i))
-      (fun u hu v hv a b ha hb hab => by
-        change ⟪a • u + b • v, ξ⟫ ≤ s
-        rw [inner_add_left, real_inner_smul_left, real_inner_smul_left]
-        exact (add_le_add (mul_le_mul_of_nonneg_left hu ha)
-          (mul_le_mul_of_nonneg_left hv hb)).trans_eq (by rw [← add_mul, hab, one_mul]))
+      (by
+        simpa only [ContinuousLinearMap.coe_coe, innerSL_apply_apply, real_inner_comm ξ] using
+          convex_halfSpace_le (innerSL ℝ ξ).toLinearMap.isLinear s)
   have hξ_sq : ‖ξ‖ ^ 2 ≤ s := real_inner_self_eq_norm_sq ξ ▸ hhalf hξ
   have hlse : s ≤ tempLogSumExp β (fun i => ⟪X i, ξ⟫) := sup'_le_tempLogSumExp hβ _
   rw [energy_def]
@@ -203,7 +202,7 @@ theorem energy_le_two_mul_sq [Nonempty ι] {β : ℝ} (hβ : β ≠ 0) (X : ι �
 /-! ### Derivative and CCCP descent -/
 
 /-- Fréchet derivative of `energy β X` at `ξ` is `innerSL ℝ (ξ - update β X ξ)`. -/
-theorem hasFDerivAt_energy [Nonempty ι] {β : ℝ} (hβ : β ≠ 0) (X : ι → E) (ξ : E) :
+theorem hasFDerivAt_energy {β : ℝ} (hβ : β ≠ 0) (X : ι → E) (ξ : E) :
     HasFDerivAt (energy β X) (innerSL ℝ (ξ - update β X ξ)) ξ := by
   have hlin : HasFDerivAt (fun y : E => fun i : ι => ⟪X i, y⟫)
       (ContinuousLinearMap.pi fun i => innerSL ℝ (X i)) ξ :=
@@ -222,13 +221,13 @@ theorem hasFDerivAt_energy [Nonempty ι] {β : ℝ} (hβ : β ≠ 0) (X : ι →
   ring
 
 /-- Gradient of `energy β X` at `ξ` is `ξ - update β X ξ`. -/
-theorem hasGradientAt_energy [Nonempty ι] [CompleteSpace E] {β : ℝ} (hβ : β ≠ 0)
+theorem hasGradientAt_energy [CompleteSpace E] {β : ℝ} (hβ : β ≠ 0)
     (X : ι → E) (ξ : E) :
     HasGradientAt (energy β X) (ξ - update β X ξ) ξ :=
   hasGradientAt_iff_hasFDerivAt.mpr (hasFDerivAt_energy hβ X ξ)
 
 /-- Fixed points of `update β X` are precisely the critical points of `energy β X`. -/
-theorem mem_fixedPoints_update_iff_gradient_eq_zero [Nonempty ι] [CompleteSpace E]
+theorem mem_fixedPoints_update_iff_gradient_eq_zero [CompleteSpace E]
     {β : ℝ} (hβ : β ≠ 0) (X : ι → E) (ξ : E) :
     ξ ∈ Function.fixedPoints (update β X) ↔ gradient (energy β X) ξ = 0 := by
   rw [(hasGradientAt_energy hβ X ξ).gradient, sub_eq_zero, eq_comm]
@@ -236,7 +235,7 @@ theorem mem_fixedPoints_update_iff_gradient_eq_zero [Nonempty ι] [CompleteSpace
 
 /-- Quadratic CCCP descent inequality ([Ramsauer2021, Appendix A.1.4]):
 `energy β X (update β X ξ) ≤ energy β X ξ - (1 / 2) * ‖update β X ξ - ξ‖ ^ 2`. -/
-theorem energy_update_le [Nonempty ι] {β : ℝ} (hβ : 0 < β) (X : ι → E) (ξ : E) :
+theorem energy_update_le {β : ℝ} (hβ : 0 < β) (X : ι → E) (ξ : E) :
     energy β X (update β X ξ) ≤ energy β X ξ - (1 / 2 : ℝ) * ‖update β X ξ - ξ‖ ^ 2 := by
   have hlse := tempLogSumExp_add_sum_softmax_le hβ
     (fun i => ⟪X i, ξ⟫) (fun i => ⟪X i, update β X ξ⟫)
@@ -263,7 +262,7 @@ theorem mem_stationaryLevelSet_iff {β : ℝ} {X : ι → E} {a : ℝ} {ξ : E} 
   simp only [stationaryLevelSet, Set.mem_ofPred_eq, Function.mem_fixedPoints, Function.IsFixedPt]
 
 /-- Energy is nonincreasing along every orbit of `update β X`. -/
-theorem antitone_energy_iterate [Nonempty ι] {β : ℝ} (hβ : 0 < β) (X : ι → E) (ξ₀ : E) :
+theorem antitone_energy_iterate {β : ℝ} (hβ : 0 < β) (X : ι → E) (ξ₀ : E) :
     Antitone (fun t => energy β X ((update β X)^[t] ξ₀)) :=
   antitone_nat_of_succ_le fun t => by
     rw [Function.iterate_succ_apply']
@@ -362,5 +361,20 @@ theorem exists_fixedPoint_tendsto_energy [Nonempty ι] {β : ℝ} (hβ : 0 < β)
   exact ⟨ξ_star, hfix, hEq ▸ hE⟩
 
 end EnergyAndUpdate
+
+/-! ### Energy-bound sharpness witness -/
+
+/-- Boundary witness: `energy β X ξ ≤ 2 * ‖X‖ ^ 2` fails without the norm bound `‖ξ‖ ≤ ‖X‖`. -/
+private example :
+    let X : Fin 1 → ℝ := fun _ => 1
+    2 * ‖X‖ ^ 2 < energy 1 X 4 := by
+  intro X
+  have hX : ‖X‖ = 1 := by
+    refine le_antisymm ((pi_norm_le_iff_of_nonneg zero_le_one).mpr fun _ => by simp [X]) ?_
+    simp [X]
+  rw [energy_def, tempLogSumExp_def, hX]
+  simp only [X, Fin.sum_univ_one, Fintype.card_fin, Nat.cast_one, Real.log_one, one_mul, inv_one,
+    mul_zero, add_zero, RCLike.inner_apply, conj_trivial, mul_one, Real.log_exp, Real.norm_ofNat]
+  norm_num
 
 end Cslib.MachineLearning.Hopfield.Modern
