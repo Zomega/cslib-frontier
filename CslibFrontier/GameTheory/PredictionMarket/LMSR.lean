@@ -374,22 +374,20 @@ theorem exists_shares_lmsrTraderPayoff_eq_msrStepPayoff {b : ℝ} (hb : 0 < b)
 /-- General worst-case LMSR market-maker loss bound from an arbitrary initial state `q₀`: for every
 final share vector `q` and every outcome `ω`, the market maker's net loss is at most
 `-b * log (lmsrPrice b q₀ ω)`. -/
-theorem lmsrTraderPayoff_le_neg_mul_log_price [Nonempty Ω] {b : ℝ} (hb : 0 < b)
+theorem lmsrTraderPayoff_le_neg_mul_log_price {b : ℝ} (hb : 0 < b)
     (q₀ q : Ω → ℝ) (ω : Ω) :
     lmsrTraderPayoff b q₀ q ω ≤ -(b * Real.log (lmsrPrice b q₀ ω)) := by
   rw [lmsrTraderPayoff_eq_msrStepPayoff hb]
   simp only [msrStepPayoff_apply, ScoringRule.affine_score, logScore_score, Pi.zero_apply,
     add_zero]
-  have hp_le : lmsrPrice b q ω ≤ 1 :=
-    (single_le_sum (fun i _ => (lmsrPrice_pos b q i).le) (mem_univ ω)).trans_eq
-      (sum_lmsrPrice b q)
+  have hp_le : lmsrPrice b q ω ≤ 1 := Cslib.ForMathlib.softmax_apply_le_one (b⁻¹ • q) ω
   linarith [mul_nonpos_of_nonneg_of_nonpos hb.le (Real.log_nonpos (lmsrPrice_pos b q ω).le hp_le)]
 
 /-- **Worst-case LMSR market-maker loss bound**
 [PennockSami2007, §26.4.1, pp. 663–664; Hanson2007]: starting from zero initial shares (`q₀ = 0`,
 uniform initial prices), for every final share vector `q` and every outcome `ω`, the market maker
 loses at most `b * Real.log |Ω|`. -/
-theorem lmsrTraderPayoff_zero_le [Nonempty Ω] {b : ℝ} (hb : 0 < b) (q : Ω → ℝ) (ω : Ω) :
+theorem lmsrTraderPayoff_zero_le {b : ℝ} (hb : 0 < b) (q : Ω → ℝ) (ω : Ω) :
     lmsrTraderPayoff b 0 q ω ≤ b * Real.log (Fintype.card Ω) := by
   simpa only [lmsrPrice_zero, Real.log_inv, mul_neg, neg_neg] using
     lmsrTraderPayoff_le_neg_mul_log_price hb 0 q ω
@@ -397,7 +395,7 @@ theorem lmsrTraderPayoff_zero_le [Nonempty Ω] {b : ℝ} (hb : 0 < b) (q : Ω �
 /-- Sequential form of the worst-case LMSR loss bound: starting from `qs 0 = 0`, the cumulative
 market-maker loss over any number `T` of trades and any outcome `ω` is at most
 `b * Real.log |Ω|` [PennockSami2007, §26.4.1, pp. 663–664]. -/
-theorem lmsrTraderPayoff_zero_seq_le [Nonempty Ω] {b : ℝ} (hb : 0 < b) {qs : ℕ → Ω → ℝ}
+theorem lmsrTraderPayoff_zero_seq_le {b : ℝ} (hb : 0 < b) {qs : ℕ → Ω → ℝ}
     (h0 : qs 0 = 0) (T : ℕ) (ω : Ω) :
     ∑ t ∈ range T, lmsrTraderPayoff b (qs t) (qs (t + 1)) ω ≤ b * Real.log (Fintype.card Ω) := by
   rw [sum_lmsrTraderPayoff_eq_endpoints, h0]
@@ -449,7 +447,7 @@ omit [Fintype Ω] in
 /-- Conditional LMSR cost function `C_ψ(q) = b * log (∑ ω ∈ ψ, exp (q ω / b))` summed only over
 states in event `ψ` [PennockSami2007, Exercise 26.3, p. 674]. -/
 noncomputable def lmsrCondCost (b : ℝ) (ψ : Finset Ω) (q : Ω → ℝ) : ℝ :=
-  b * Real.log (∑ ω ∈ ψ, Real.exp (q ω / b))
+  lmsrCost b (fun ω : ↥ψ => q ω.val)
 
 /-- Instantaneous Bayes-rule price of conditional security `S_{φ|ψ}`: the price of `S_{φ∧ψ}`
 divided by the price of `S_ψ` [PennockSami2007, Exercise 26.3, p. 674]. -/
@@ -472,7 +470,7 @@ omit [Fintype Ω] in
 @[simp]
 theorem lmsrCondCost_apply (b : ℝ) (ψ : Finset Ω) (q : Ω → ℝ) :
     lmsrCondCost b ψ q = b * Real.log (∑ ω ∈ ψ, Real.exp (q ω / b)) := by
-  rfl
+  rw [lmsrCondCost, lmsrCost_apply, Finset.sum_coe_sort ψ (fun ω => Real.exp (q ω / b))]
 
 @[simp]
 theorem lmsrCondPrice_apply [DecidableEq Ω] (b : ℝ) (q : Ω → ℝ) (φ ψ : Finset Ω) :
@@ -512,30 +510,24 @@ theorem hasDerivAt_lmsrCondCost_shift [DecidableEq Ω] {b : ℝ} (hb : 0 < b)
     HasDerivAt (fun s : ℝ => lmsrCondCost b ψ (fun ω => q ω + if ω ∈ φ then s else 0))
       (lmsrCondPrice b (fun ω => q ω + if ω ∈ φ then t else 0) φ ψ) t := by
   let q' : ℝ → Ω → ℝ := fun s ω => q ω + if ω ∈ φ then s else 0
-  have hterm (ω : Ω) : HasDerivAt (fun s : ℝ => Real.exp (q' s ω / b))
-      (if ω ∈ φ then Real.exp (q' t ω / b) / b else 0) t := by
-    by_cases hω : ω ∈ φ
-    · simp only [q', hω, ↓reduceIte]
-      have hlin : HasDerivAt (fun s : ℝ => (q ω + s) / b) (1 / b) t :=
-        ((hasDerivAt_id t).const_add (q ω)).div_const b
-      simpa only [mul_one_div] using hlin.exp
-    · simp only [q', hω, ↓reduceIte, add_zero]
-      exact hasDerivAt_const t _
-  have hsum : HasDerivAt (fun s : ℝ => ∑ ω ∈ ψ, Real.exp (q' s ω / b))
-      (∑ ω ∈ ψ, if ω ∈ φ then Real.exp (q' t ω / b) / b else 0) t :=
-    HasDerivAt.fun_sum fun ω _ => hterm ω
-  have hpos := sum_exp_pos_on hψ b (q' t)
-  have hlog := (hsum.log hpos.ne').const_mul b
-  refine hlog.congr_deriv ?_
-  rw [lmsrCondPrice_eq_div_sum_exp b (q' t) φ hψ]
-  have hnum : (∑ ω ∈ ψ, if ω ∈ φ then Real.exp (q' t ω / b) / b else 0) =
-      (∑ ω ∈ φ ∩ ψ, Real.exp (q' t ω / b)) / b := by
-    rw [sum_div, ← Finset.sum_filter]
-    have hfilt : ψ.filter (fun ω => ω ∈ φ) = φ ∩ ψ := by
-      ext ω; simp [and_comm]
-    rw [hfilt]
-  rw [hnum]
-  field_simp [hb.ne', hpos.ne']
+  let v : ↥ψ → ℝ := fun ω => if ω.val ∈ φ then 1 else 0
+  have hpath : HasDerivAt (fun s (ω : ↥ψ) => q' s ω.val) v t :=
+    hasDerivAt_pi.2 fun ω => by
+      by_cases hω : ω.val ∈ φ
+      · simpa only [q', v, hω, ↓reduceIte] using (hasDerivAt_id' t).const_add (q ω.val)
+      · simpa only [q', v, hω, ↓reduceIte, add_zero] using hasDerivAt_const t (q ω.val)
+  have hcomp := (hasFDerivAt_lmsrCost hb (fun ω : ↥ψ => q' t ω.val)).comp_hasDerivAt t hpath
+  refine hcomp.congr_deriv ?_
+  rw [dotCLM_apply, dotProduct, lmsrCondPrice_eq_div_sum_exp b (q' t) φ hψ]
+  simp only [lmsrPrice_apply, v, mul_div_assoc', ← sum_div]
+  rw [Finset.sum_coe_sort ψ (fun ω => Real.exp (q' t ω / b)),
+    Finset.sum_coe_sort ψ (fun ω => (if ω ∈ φ then (1 : ℝ) else 0) * Real.exp (q' t ω / b))]
+  congr 1
+  simp only [ite_mul, one_mul, zero_mul, ← Finset.sum_filter]
+  have hfilt : ψ.filter (fun ω => ω ∈ φ) = φ ∩ ψ := by
+    ext ω
+    simp [and_comm]
+  rw [hfilt]
 
 /-- **Exercise 26.3(a)** ([PennockSami2007, p. 674]): integrating the Bayes-rule instantaneous
 price of `S_{φ|ψ}` from `0` to `δ` equals the conditional cost difference
