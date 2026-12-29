@@ -11,12 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.PredictionMarket.ScoringRules
 public import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSumExp
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.Prod
-import Mathlib.Analysis.Calculus.FDeriv.Add
-import Mathlib.Analysis.Calculus.FDeriv.Comp
-import Mathlib.Analysis.Calculus.FDeriv.Mul
-import Mathlib.Analysis.Calculus.FDeriv.Prod
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -154,16 +151,16 @@ section LMSR
 variable {Ω : Type*} [Fintype Ω]
 
 /-- Hanson's **LMSR cost function** with liquidity parameter `b`:
-`C(q) = b * Real.log (∑ ω, Real.exp (q ω / b))`
+`C(q) = b * Real.log (∑ ω, Real.exp (q ω / b)) = tempLogSumExp b⁻¹ q`
 [PennockSami2007, §26.4.1, pp. 663–664; Hanson2007]. -/
 noncomputable def lmsrCost (b : ℝ) (q : Ω → ℝ) : ℝ :=
-  b * Real.log (∑ ω, Real.exp (q ω / b))
+  Cslib.ForMathlib.tempLogSumExp b⁻¹ q
 
 /-- Instantaneous **LMSR price vector** (softmax probability distribution):
-`p_ω(q) = Real.exp (q ω / b) / ∑ ω', Real.exp (q ω' / b)`
+`p_ω(q) = Real.exp (q ω / b) / ∑ ω', Real.exp (q ω' / b) = softmax (b⁻¹ • q) ω`
 [PennockSami2007, §26.4.1, pp. 663–664]. -/
 noncomputable def lmsrPrice (b : ℝ) (q : Ω → ℝ) (ω : Ω) : ℝ :=
-  Real.exp (q ω / b) / ∑ ω', Real.exp (q ω' / b)
+  Cslib.ForMathlib.softmax (b⁻¹ • q) ω
 
 /-- Net payoff `(q₂ ω - q₁ ω) - (C(q₂) - C(q₁))` to the trader moving the LMSR state from `q₁` to
 `q₂` when outcome `ω` occurs. By zero-sum accounting, this equally equals the market maker's net
@@ -174,12 +171,14 @@ noncomputable def lmsrTraderPayoff (b : ℝ) (q₁ q₂ : Ω → ℝ) (ω : Ω) 
 @[simp]
 theorem lmsrCost_apply (b : ℝ) (q : Ω → ℝ) :
     lmsrCost b q = b * Real.log (∑ ω, Real.exp (q ω / b)) := by
-  rfl
+  rw [lmsrCost, Cslib.ForMathlib.tempLogSumExp_def, inv_inv]
+  simp only [div_eq_inv_mul]
 
 @[simp]
 theorem lmsrPrice_apply (b : ℝ) (q : Ω → ℝ) (ω : Ω) :
     lmsrPrice b q ω = Real.exp (q ω / b) / ∑ ω', Real.exp (q ω' / b) := by
-  rfl
+  rw [lmsrPrice, Cslib.ForMathlib.softmax]
+  simp only [Pi.smul_apply, smul_eq_mul, div_eq_inv_mul]
 
 @[simp]
 theorem lmsrTraderPayoff_apply (b : ℝ) (q₁ q₂ : Ω → ℝ) (ω : Ω) :
@@ -191,13 +190,12 @@ private theorem sum_exp_pos [Nonempty Ω] (b : ℝ) (q : Ω → ℝ) :
   sum_pos (fun _ _ => Real.exp_pos _) univ_nonempty
 
 /-- Every instantaneous LMSR price is strictly positive. -/
-theorem lmsrPrice_pos [Nonempty Ω] (b : ℝ) (q : Ω → ℝ) (ω : Ω) : 0 < lmsrPrice b q ω :=
-  div_pos (Real.exp_pos _) (sum_exp_pos b q)
+theorem lmsrPrice_pos (b : ℝ) (q : Ω → ℝ) (ω : Ω) : 0 < lmsrPrice b q ω :=
+  Cslib.ForMathlib.softmax_pos (b⁻¹ • q) ω
 
 /-- Instantaneous LMSR prices sum to `1`. -/
-theorem sum_lmsrPrice [Nonempty Ω] (b : ℝ) (q : Ω → ℝ) : ∑ ω, lmsrPrice b q ω = 1 := by
-  simp only [lmsrPrice_apply, ← sum_div]
-  exact div_self (sum_exp_pos b q).ne'
+theorem sum_lmsrPrice [Nonempty Ω] (b : ℝ) (q : Ω → ℝ) : ∑ ω, lmsrPrice b q ω = 1 :=
+  Cslib.ForMathlib.sum_softmax_eq_one (b⁻¹ • q)
 
 /-- Instantaneous LMSR prices form a strictly positive probability distribution in
 `openProbSimplex Ω` [PennockSami2007, §26.4.1, pp. 663–664]. -/
@@ -220,17 +218,22 @@ theorem lmsrCost_zero (b : ℝ) : lmsrCost b (0 : Ω → ℝ) = b * Real.log (Fi
 by exactly `c` (no-arbitrage for risk-free constant bundles). -/
 theorem lmsrCost_add_const [Nonempty Ω] {b : ℝ} (hb : 0 < b) (q : Ω → ℝ) (c : ℝ) :
     lmsrCost b (fun ω => q ω + c) = lmsrCost b q + c := by
-  simp_rw [lmsrCost_apply, add_div, Real.exp_add, ← sum_mul]
-  rw [Real.log_mul (sum_exp_pos b q).ne' (Real.exp_pos _).ne', Real.log_exp, mul_add,
-    mul_div_cancel₀ _ hb.ne']
+  have hshift : (b⁻¹ • fun ω => q ω + c) = fun ω => (b⁻¹ • q) ω + b⁻¹ * c := by
+    ext ω
+    simp [mul_add]
+  rw [lmsrCost, lmsrCost, Cslib.ForMathlib.tempLogSumExp_eq_inv_mul_logSumExp,
+    Cslib.ForMathlib.tempLogSumExp_eq_inv_mul_logSumExp, inv_inv, hshift,
+    Cslib.ForMathlib.logSumExp_add_const, mul_add, mul_inv_cancel_left₀ hb.ne']
 
 /-- Translation invariance of `lmsrPrice`: adding a constant share bundle leaves prices
 unchanged. -/
 theorem lmsrPrice_add_const {b : ℝ} (q : Ω → ℝ) (c : ℝ) :
     lmsrPrice b (fun ω => q ω + c) = lmsrPrice b q := by
   funext ω
-  simp_rw [lmsrPrice_apply, add_div, Real.exp_add, ← sum_mul]
-  exact mul_div_mul_right _ _ (Real.exp_pos _).ne'
+  have hshift : (b⁻¹ • fun i => q i + c) = fun i => (b⁻¹ • q) i - -(b⁻¹ * c) := by
+    ext i
+    simp [mul_add]
+  rw [lmsrPrice, lmsrPrice, hshift, Cslib.ForMathlib.softmax_sub_const]
 
 /-- Log-inversion of softmax: for any strictly positive distribution `p ∈ openProbSimplex Ω`, the
 share vector `ω ↦ b * log (p ω)` induces price vector `p`. -/
@@ -250,30 +253,16 @@ theorem lmsrCost_log_eq_zero {b : ℝ} (hb : 0 < b) {p : Ω → ℝ} (hp : p ∈
 
 /-- **Gradient identity for LMSR** [PennockSami2007, §26.4.1, pp. 663–664]: the Fréchet derivative
 of `lmsrCost b` at `q` is `v ↦ v ⬝ᵥ lmsrPrice b q`. -/
-theorem hasFDerivAt_lmsrCost [Nonempty Ω] {b : ℝ} (hb : 0 < b) (q : Ω → ℝ) :
+theorem hasFDerivAt_lmsrCost {b : ℝ} (hb : 0 < b) (q : Ω → ℝ) :
     HasFDerivAt (lmsrCost b) (dotCLM (lmsrPrice b q)) q := by
-  have hterm (ω : Ω) : HasFDerivAt (fun x : Ω → ℝ => Real.exp (x ω / b))
-      ((Real.exp (q ω / b) / b) • ContinuousLinearMap.proj (R := ℝ) ω) q := by
-    have hdiv : HasFDerivAt (fun x : Ω → ℝ => x ω / b)
-        (b⁻¹ • ContinuousLinearMap.proj (R := ℝ) ω) q := by
-      simpa only [div_eq_inv_mul] using (hasFDerivAt_apply ω q).const_mul b⁻¹
-    have hexp := (Real.hasDerivAt_exp (q ω / b)).comp_hasFDerivAt q hdiv
-    rwa [smul_smul, ← div_eq_mul_inv] at hexp
-  have hsum : HasFDerivAt (fun x : Ω → ℝ => ∑ ω, Real.exp (x ω / b))
-      (∑ ω, (Real.exp (q ω / b) / b) •
-        ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Ω => ℝ) ω) q := by
-    simpa only [Finset.sum_fn] using HasFDerivAt.fun_sum fun ω _ => hterm ω
-  refine (((Real.hasDerivAt_log (sum_exp_pos b q).ne').comp_hasFDerivAt q hsum).const_mul
-    b).congr_fderiv ?_
-  rw [Finset.smul_sum, Finset.smul_sum]
+  refine (Cslib.ForMathlib.hasFDerivAt_tempLogSumExp (inv_ne_zero hb.ne') q).congr_fderiv ?_
   ext v
-  simp only [dotCLM_apply, dotProduct, lmsrPrice_apply, FunLike.coe_sum, Finset.sum_apply,
-    FunLike.coe_smul, Pi.smul_apply, ContinuousLinearMap.proj_apply, smul_eq_mul]
-  exact sum_congr rfl fun _ _ => by field_simp [hb.ne', (sum_exp_pos b q).ne']
+  simp only [dotCLM_apply, dotProduct, lmsrPrice, FunLike.coe_sum, Finset.sum_apply,
+    smul_apply, ContinuousLinearMap.proj_apply, smul_eq_mul, mul_comm]
 
 /-- Coordinate partial derivative of `lmsrCost b`: `∂C / ∂q_ω = lmsrPrice b q ω`
 [PennockSami2007, §26.4.1, pp. 663–664]. -/
-theorem hasDerivAt_lmsrCost_update [Nonempty Ω] [DecidableEq Ω] {b : ℝ} (hb : 0 < b)
+theorem hasDerivAt_lmsrCost_update [DecidableEq Ω] {b : ℝ} (hb : 0 < b)
     (q : Ω → ℝ) (ω : Ω) :
     HasDerivAt (fun t : ℝ => lmsrCost b (Function.update q ω t)) (lmsrPrice b q ω) (q ω) := by
   have hupd : HasDerivAt (fun t : ℝ => Function.update q ω t) (Pi.single ω (1 : ℝ)) (q ω) :=
@@ -289,11 +278,11 @@ theorem hasDerivAt_lmsrCost_update [Nonempty Ω] [DecidableEq Ω] {b : ℝ} (hb 
 /-! ### Convexity, KL-divergence Bregman identity, and monotonicity -/
 
 /-- Fundamental LMSR log-price identity: `q ω - C(q) = b * log (lmsrPrice b q ω)`. -/
-theorem sub_lmsrCost_eq_mul_log_lmsrPrice [Nonempty Ω] {b : ℝ} (hb : 0 < b) (q : Ω → ℝ) (ω : Ω) :
+theorem sub_lmsrCost_eq_mul_log_lmsrPrice {b : ℝ} (hb : 0 < b) (q : Ω → ℝ) (ω : Ω) :
     q ω - lmsrCost b q = b * Real.log (lmsrPrice b q ω) := by
-  rw [lmsrPrice_apply, Real.log_div (Real.exp_pos _).ne' (sum_exp_pos b q).ne', Real.log_exp,
-    lmsrCost_apply]
-  field_simp [hb.ne']
+  rw [lmsrPrice, Cslib.ForMathlib.softmax_eq_exp_sub_logSumExp, Real.log_exp, lmsrCost,
+    Cslib.ForMathlib.tempLogSumExp_eq_inv_mul_logSumExp, inv_inv, Pi.smul_apply, smul_eq_mul,
+    mul_sub, mul_inv_cancel_left₀ hb.ne']
 
 /-- Mathematical identity (original to this formalization): the Bregman divergence
 `bregmanDivergence (lmsrCost b) (lmsrPrice b) q₂ q₁` equals `b` times the KL divergence (expected
@@ -316,24 +305,19 @@ theorem lmsrCost_bregmanDivergence_eq [Nonempty Ω] {b : ℝ} (hb : 0 < b) (q₁
 
 /-- First-order subgradient inequality for `lmsrCost b`: every trade costs at least its
 instantaneous price valuation `(q₂ - q₁) ⬝ᵥ lmsrPrice b q₁`. -/
-theorem lmsrCost_subgradient_le [Nonempty Ω] {b : ℝ} (hb : 0 < b) (q₁ q₂ : Ω → ℝ) :
+theorem lmsrCost_subgradient_le {b : ℝ} (hb : 0 < b) (q₁ q₂ : Ω → ℝ) :
     lmsrCost b q₁ + (q₂ - q₁) ⬝ᵥ lmsrPrice b q₁ ≤ lmsrCost b q₂ := by
-  have hproper := isStrictlyProperOn_openProbSimplex_logScore.isProperOn.expectedScore_le
-    (lmsrPrice_mem_openProbSimplex b q₁) (lmsrPrice_mem_openProbSimplex b q₂)
-  have hbreg := lmsrCost_bregmanDivergence_eq hb q₁ q₂
-  rw [bregmanDivergence_apply] at hbreg
-  linarith [mul_nonneg hb.le (sub_nonneg.mpr hproper)]
+  simpa only [lmsrCost, lmsrPrice, dotProduct, Pi.sub_apply, mul_comm] using
+    Cslib.ForMathlib.tempLogSumExp_add_sum_softmax_le (inv_pos.mpr hb) q₁ q₂
 
 /-- Global convexity of `lmsrCost b` on `ℝ^Ω` (original mathematical companion deduced from
-`lmsrCost_subgradient_le` and `convexOn_of_forall_add_le`). -/
-theorem convexOn_lmsrCost [Nonempty Ω] {b : ℝ} (hb : 0 < b) :
+`Cslib.ForMathlib.convexOn_tempLogSumExp`). -/
+theorem convexOn_lmsrCost {b : ℝ} (hb : 0 < b) :
     ConvexOn ℝ (Set.univ : Set (Ω → ℝ)) (lmsrCost b) :=
-  convexOn_of_forall_add_le (g := fun q : Ω → ℝ => dotCLM (lmsrPrice b q)) convex_univ
-    fun q₁ _ q₂ _ => by
-      simpa only [dotCLM_apply] using lmsrCost_subgradient_le hb q₁ q₂
+  Cslib.ForMathlib.convexOn_tempLogSumExp (inv_nonneg.mpr hb.le)
 
 /-- Monotonicity of `lmsrCost b`: more shares in every outcome cost at least as much. -/
-theorem lmsrCost_mono [Nonempty Ω] {b : ℝ} (hb : 0 < b) {q₁ q₂ : Ω → ℝ}
+theorem lmsrCost_mono {b : ℝ} (hb : 0 < b) {q₁ q₂ : Ω → ℝ}
     (h : ∀ ω, q₁ ω ≤ q₂ ω) : lmsrCost b q₁ ≤ lmsrCost b q₂ := by
   have hdot : 0 ≤ (q₂ - q₁) ⬝ᵥ lmsrPrice b q₁ :=
     sum_nonneg fun ω _ => mul_nonneg (sub_nonneg.mpr (h ω)) (lmsrPrice_pos b q₁ ω).le
@@ -344,7 +328,7 @@ theorem lmsrCost_mono [Nonempty Ω] {b : ℝ} (hb : 0 < b) {q₁ q₂ : Ω → �
 /-- **Single-step LMSR / MSR equivalence** [PennockSami2007, §26.4.1, pp. 663–664]: the net
 payoff of moving the cost-function market maker from `q₁` to `q₂` equals the payoff of updating
 Hanson's scaled logarithmic market scoring rule from `lmsrPrice b q₁` to `lmsrPrice b q₂`. -/
-theorem lmsrTraderPayoff_eq_msrStepPayoff [Nonempty Ω] {b : ℝ} (hb : 0 < b)
+theorem lmsrTraderPayoff_eq_msrStepPayoff {b : ℝ} (hb : 0 < b)
     (q₁ q₂ : Ω → ℝ) (ω : Ω) :
     lmsrTraderPayoff b q₁ q₂ ω =
       msrStepPayoff ((logScore Ω).affine b 0) (lmsrPrice b q₁) (lmsrPrice b q₂) ω := by
@@ -355,7 +339,7 @@ theorem lmsrTraderPayoff_eq_msrStepPayoff [Nonempty Ω] {b : ℝ} (hb : 0 < b)
 /-- **Sequential LMSR / MSR equivalence** [PennockSami2007, §26.4.1, pp. 663–664]: across any
 finite sequence of share updates `qs 0, …, qs T`, cumulative cost-function trading payoffs equal
 cumulative logarithmic MSR payoffs (and telescope to `lmsrTraderPayoff b (qs 0) (qs T) ω`). -/
-theorem sum_lmsrTraderPayoff_eq_msrTotalPayoff [Nonempty Ω] {b : ℝ} (hb : 0 < b)
+theorem sum_lmsrTraderPayoff_eq_msrTotalPayoff {b : ℝ} (hb : 0 < b)
     (qs : ℕ → Ω → ℝ) (T : ℕ) (ω : Ω) :
     ∑ t ∈ range T, lmsrTraderPayoff b (qs t) (qs (t + 1)) ω =
       msrTotalPayoff ((logScore Ω).affine b 0) (fun t => lmsrPrice b (qs t)) T ω :=
@@ -376,7 +360,7 @@ theorem sum_lmsrTraderPayoff_eq_endpoints (b : ℝ) (qs : ℕ → Ω → ℝ) (T
 [PennockSami2007, §26.4.1, pp. 663–664]: every sequence of strictly positive probability reports
 `ps : ℕ → Ω → ℝ` is realized by an explicit sequence of LMSR share vectors with identical prices
 and identical step-by-step payoffs. -/
-theorem exists_shares_lmsrTraderPayoff_eq_msrStepPayoff [Nonempty Ω] {b : ℝ} (hb : 0 < b)
+theorem exists_shares_lmsrTraderPayoff_eq_msrStepPayoff {b : ℝ} (hb : 0 < b)
     {ps : ℕ → Ω → ℝ} (hps : ∀ t, ps t ∈ openProbSimplex Ω) :
     ∃ qs : ℕ → Ω → ℝ, (∀ t, lmsrPrice b (qs t) = ps t) ∧
       ∀ t ω, lmsrTraderPayoff b (qs t) (qs (t + 1)) ω =
