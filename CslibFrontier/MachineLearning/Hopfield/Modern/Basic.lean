@@ -31,9 +31,11 @@ space `E` and any finite pattern index type `ι`.
 The paper's largest pattern norm `M = max_i ‖x_i‖` is Mathlib's sup norm `‖X‖` on `X : ι → E`
 (with `‖X‖ = 0` when `ι` is empty), and the set of stationary points of the update rule is
 `Function.fixedPoints (update β X)`. No completeness assumption on `E` is needed for the energy
-bounds, CCCP descent, or global convergence, because every iterate after the initial state lies in
-the compact set `convexHull ℝ (Set.range X)`; `[CompleteSpace E]` is required only to identify
-the Fréchet derivative with `gradient`.
+bounds, CCCP descent, or global convergence: for nonempty `ι`, every iterate after the initial
+state lies in the compact set `convexHull ℝ (Set.range X)` (while continuity, Fréchet
+differentiability for `β ≠ 0`, and CCCP descent for `0 < β` also hold for empty `ι`, where
+`update` is `0`). `[CompleteSpace E]` is required only to identify the Fréchet derivative with
+`gradient`.
 
 The main text of [Ramsauer2021, Section 2] states `0 ≤ E ≤ 2 M²` without repeating the domain
 hypothesis of Lemma A1; `energy_le_two_mul_sq` holds for all `ξ` with `‖ξ‖ ≤ ‖X‖` (in particular
