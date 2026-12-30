@@ -11,15 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.Hopfield.Classical.Capacity
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.Expect.Indicator
 import CslibFrontier.Probability.BitString.Rademacher.Tail
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -34,21 +32,15 @@ Venkatesh [McEliece1987] for classical binary Hopfield networks under both zero-
 (`hebbianZeroDiag`) and with-diagonal (`hebbianCoupling`) Hebbian couplings, in the sublinear-load
 regime `M(N) / N → 0` with `C * N / log N ≤ M(N)` for any `C > 1/2`:
 
-* **Exponential-tilting Rademacher tail lower bound (`expect_sum_mul_signVal_gt_ge_of_tilt`):**
-  for any real weights `a : Fin m → ℝ`, tilt `λ ≥ 0`, and window `(t, u]` containing the tilted
-  mean `μ_Q = ∑ ν, a ν * tanh (λ * a ν)` with margin `h` satisfying `∑ ν, a ν² ≤ h² / 2`,
-  `ℙ(∑ ν, a ν * signVal (ε ν) > t) ≥ (1 / 2) * (∏ ν, cosh (λ * a ν)) * exp (-λ * u)`.
-* **Neuron-set decoupling and converse (`mprv_single_stability_converse_tendsto_one`):**
-  splitting the `N` neurons into a probe set of size `K = ⌊N^{1 - δ}⌋₊` and a conditioning set
-  of size `L = N - K`, conditioning on the `L`-block overlaps (which concentrate around `m L` by
-  the fourth-moment Chebyshev bound and remain bounded by `O(√(N log N))` by the sub-Gaussian
-  tail), and applying independent exponential-tilting lower bounds across the `K` probe neurons
-  proves that a fixed pattern `ξ^{μ_N}` fails to be a fixed point with probability tending to `1`.
+Splitting the `N` neurons into a probe set of size `K = ⌊N^{1 - δ}⌋₊` and a conditioning set
+of size `L = N - K`, conditioning on the `L`-block overlaps (which concentrate around `m L` by
+the fourth-moment Chebyshev bound and remain bounded by `O(√(N log N))` by the sub-Gaussian
+tail), and applying independent exponential-tilting lower bounds
+(`Cslib.BitString.expect_sum_mul_signVal_gt_ge_of_tilt`) across the `K` probe neurons proves
+that a fixed pattern `ξ^{μ_N}` fails to be a fixed point with probability tending to `1`.
 
 ## Main results
 
-* `Cslib.MachineLearning.Hopfield.Classical.expect_sum_mul_signVal_gt_ge_of_tilt`:
-  exponential-tilting lower bound on the upper tail of a weighted Rademacher sum.
 * `Cslib.MachineLearning.Hopfield.Classical.mprv_single_stability_converse_tendsto_one`:
   sharp `C > 1/2` single-pattern stability converse ([McEliece1987]).
 
@@ -62,302 +54,10 @@ public noncomputable section
 
 namespace Cslib.MachineLearning.Hopfield.Classical
 
-open Cslib.BitString Filter Set
+open Cslib.BitString Cslib.ForMathlib.Fintype Cslib.ForMathlib.Real Filter Set
 open scoped BigOperators Topology
 
-/-! ### Elementary hyperbolic inequalities -/
-
-private theorem hasDerivAt_tanh (t : ℝ) : HasDerivAt Real.tanh ((Real.cosh t)⁻¹ ^ 2) t := by
-  have hfun : Real.tanh = fun s => Real.sinh s / Real.cosh s := funext Real.tanh_eq_sinh_div_cosh
-  rw [hfun]
-  have hc : Real.cosh t ≠ 0 := (Real.cosh_pos t).ne'
-  refine ((Real.hasDerivAt_sinh t).div (Real.hasDerivAt_cosh t) hc).congr_deriv ?_
-  have hcs := Real.cosh_sq_sub_sinh_sq t
-  field_simp [hc]
-  linarith
-
-private theorem continuous_tanh : Continuous Real.tanh :=
-  (show Differentiable ℝ Real.tanh from fun t => (hasDerivAt_tanh t).differentiableAt).continuous
-
-private theorem tanh_le_self_of_nonneg {x : ℝ} (hx : 0 ≤ x) : Real.tanh x ≤ x := by
-  have hd (t : ℝ) : HasDerivAt (fun s => s - Real.tanh s) (1 - (Real.cosh t)⁻¹ ^ 2) t :=
-    (hasDerivAt_id t).sub (hasDerivAt_tanh t)
-  have hmono : MonotoneOn (fun t => t - Real.tanh t) (Ici 0) := by
-    refine monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      (continuous_id.sub continuous_tanh).continuousOn
-      (fun t _ => (hd t).differentiableAt.differentiableWithinAt)
-      fun t _ => ?_
-    rw [(hd t).deriv]
-    have h1 : (Real.cosh t)⁻¹ ^ 2 ≤ 1 := by
-      have hc : 1 ≤ Real.cosh t := Real.one_le_cosh t
-      rw [inv_pow]
-      exact inv_le_one_of_one_le₀ (by nlinarith)
-    linarith
-  have h := hmono (mem_Ici.mpr le_rfl) (mem_Ici.mpr hx) hx
-  simp only [Real.tanh_zero, sub_zero] at h
-  linarith
-
-private theorem tanh_ge_sub_cube_div_three {x : ℝ} (hx : 0 ≤ x) :
-    x - x ^ 3 / 3 ≤ Real.tanh x := by
-  let g : ℝ → ℝ := fun t => Real.tanh t - (t - t ^ 3 / 3)
-  have hderiv (t : ℝ) : HasDerivAt g (t ^ 2 - Real.tanh t ^ 2) t := by
-    have h1 := hasDerivAt_tanh t
-    have h2 : HasDerivAt (fun s : ℝ => s - s ^ 3 / 3) (1 - t ^ 2) t := by
-      have hp := (hasDerivAt_pow 3 t).div_const (3 : ℝ)
-      exact ((hasDerivAt_id t).sub hp).congr_deriv (by ring)
-    refine (h1.sub h2).congr_deriv ?_
-    have hc : Real.cosh t ≠ 0 := (Real.cosh_pos t).ne'
-    rw [Real.tanh_eq_sinh_div_cosh]
-    have hcs := Real.cosh_sq_sub_sinh_sq t
-    field_simp [hc]
-    linarith
-  have hmono : MonotoneOn g (Ici 0) := by
-    refine monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      (continuous_tanh.sub (continuous_id.sub ((continuous_pow 3).div_const 3))).continuousOn
-      (fun t _ => (hderiv t).differentiableAt.differentiableWithinAt) fun t ht => ?_
-    rw [interior_Ici] at ht
-    rw [(hderiv t).deriv]
-    have hlt := tanh_le_self_of_nonneg ht.le
-    have hnn : 0 ≤ Real.tanh t := by
-      rw [Real.tanh_eq_sinh_div_cosh]
-      exact div_nonneg (Real.sinh_nonneg_iff.mpr ht.le) (Real.cosh_pos t).le
-    nlinarith
-  have h := hmono (mem_Ici.mpr le_rfl) (mem_Ici.mpr hx) hx
-  simp only [g, Real.tanh_zero, zero_pow (by norm_num : 3 ≠ 0), zero_div, sub_self] at h
-  linarith
-
-private theorem log_cosh_ge_sq_div_two_sub_quartic (x : ℝ) :
-    x ^ 2 / 2 - x ^ 4 / 12 ≤ Real.log (Real.cosh x) := by
-  let g : ℝ → ℝ := fun t => Real.log (Real.cosh t) - (t ^ 2 / 2 - t ^ 4 / 12)
-  have hderiv (t : ℝ) : HasDerivAt g (Real.tanh t - (t - t ^ 3 / 3)) t := by
-    have h1 : HasDerivAt (fun s => Real.log (Real.cosh s)) (Real.tanh t) t := by
-      rw [Real.tanh_eq_sinh_div_cosh]
-      exact (Real.hasDerivAt_cosh t).log (Real.cosh_pos t).ne'
-    have h2 : HasDerivAt (fun s : ℝ => s ^ 2 / 2 - s ^ 4 / 12) (t - t ^ 3 / 3) t :=
-      (((hasDerivAt_pow 2 t).div_const 2).sub ((hasDerivAt_pow 4 t).div_const 12)).congr_deriv
-        (by ring)
-    exact h1.sub h2
-  have hmono : MonotoneOn g (Ici 0) := by
-    refine monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      ((Real.continuous_cosh.log fun t => (Real.cosh_pos t).ne').sub
-        (((continuous_pow 2).div_const 2).sub ((continuous_pow 4).div_const 12))).continuousOn
-      (fun t _ => (hderiv t).differentiableAt.differentiableWithinAt) fun t ht => ?_
-    rw [interior_Ici] at ht
-    rw [(hderiv t).deriv]
-    linarith [tanh_ge_sub_cube_div_three ht.le]
-  have h := hmono (mem_Ici.mpr le_rfl) (mem_Ici.mpr (abs_nonneg x)) (abs_nonneg x)
-  have h4 : |x| ^ 4 = x ^ 4 := by
-    calc |x| ^ 4 = (|x| ^ 2) ^ 2 := by ring
-      _ = (x ^ 2) ^ 2 := by rw [sq_abs]
-      _ = x ^ 4 := by ring
-  simp only [g, Real.cosh_zero, Real.log_one, Real.cosh_abs, sq_abs, h4,
-    zero_pow (by norm_num : 2 ≠ 0), zero_pow (by norm_num : 4 ≠ 0), zero_div, sub_self] at h
-  linarith
-
-/-! ### Exponential-tilting lower bound on weighted Rademacher tails -/
-
-private theorem tilted_product_var_le {m : ℕ} (a : Fin m → ℝ) (lam : ℝ) :
-    let q : Fin m → Bool → ℝ := fun ν b =>
-      Real.exp (lam * (signVal b * a ν)) / (2 * Real.cosh (lam * a ν))
-    let w : (Fin m → Bool) → ℝ := fun ε => ∏ ν : Fin m, q ν (ε ν)
-    let μQ : ℝ := ∑ ν : Fin m, a ν * Real.tanh (lam * a ν)
-    (∑ ε : Fin m → Bool, w ε = 1) ∧
-    (∑ ε : Fin m → Bool, w ε * ((∑ ν, a ν * signVal (ε ν)) - μQ) ^ 2 ≤ ∑ ν : Fin m, a ν ^ 2) := by
-  intro q w μQ
-  have hq_sum (ν : Fin m) : ∑ b : Bool, q ν b = 1 := by
-    rw [Fintype.sum_bool]
-    dsimp [q]
-    have hc : 2 * Real.cosh (lam * a ν) ≠ 0 := by linarith [Real.cosh_pos (lam * a ν)]
-    rw [← add_div, div_eq_one_iff_eq hc, Real.cosh_eq]
-    simp
-    ring
-  have hq_mean (ν : Fin m) : ∑ b : Bool, q ν b * signVal b = Real.tanh (lam * a ν) := by
-    rw [Fintype.sum_bool]
-    dsimp [q]
-    have hc : Real.cosh (lam * a ν) ≠ 0 := (Real.cosh_pos _).ne'
-    rw [Real.tanh_eq_sinh_div_cosh, Real.sinh_eq]
-    simp only [mul_one, mul_neg]
-    field_simp [hc]
-    ring
-  have hq_var (ν : Fin m) :
-      ∑ b : Bool, q ν b * (signVal b - Real.tanh (lam * a ν)) ^ 2 ≤ 1 := by
-    have hexp (b : Bool) : q ν b * (signVal b - Real.tanh (lam * a ν)) ^ 2 =
-        q ν b - 2 * Real.tanh (lam * a ν) * (q ν b * signVal b) +
-          Real.tanh (lam * a ν) ^ 2 * q ν b := by
-      have hs := signVal_sq b
-      calc q ν b * (signVal b - Real.tanh (lam * a ν)) ^ 2
-          = q ν b * signVal b ^ 2 - 2 * Real.tanh (lam * a ν) * (q ν b * signVal b) +
-              Real.tanh (lam * a ν) ^ 2 * q ν b := by ring
-        _ = _ := by rw [hs, mul_one]
-    simp_rw [hexp, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum,
-      hq_sum, hq_mean]
-    nlinarith [sq_nonneg (Real.tanh (lam * a ν))]
-  have hw_prod (g : Fin m → Bool → ℝ) :
-      ∑ ε : Fin m → Bool, w ε * ∏ ν : Fin m, g ν (ε ν) =
-        ∏ ν : Fin m, ∑ b : Bool, q ν b * g ν b := by
-    have hmul (ε : Fin m → Bool) : w ε * ∏ ν, g ν (ε ν) = ∏ ν, q ν (ε ν) * g ν (ε ν) := by
-      dsimp [w]
-      rw [← Finset.prod_mul_distrib]
-    simp_rw [hmul]
-    exact (Fintype.prod_sum (f := fun ν b => q ν b * g ν b)).symm
-  have hw_sum : ∑ ε : Fin m → Bool, w ε = 1 := by
-    have hp := hw_prod (fun _ _ => 1)
-    simp only [Finset.prod_const_one, mul_one, hq_sum] at hp
-    exact hp
-  refine ⟨hw_sum, ?_⟩
-  let d : Fin m → Bool → ℝ := fun ν b => a ν * (signVal b - Real.tanh (lam * a ν))
-  have hd_mean (ν : Fin m) : ∑ b : Bool, q ν b * d ν b = 0 := by
-    have hrew (b : Bool) : q ν b * d ν b =
-        a ν * (q ν b * signVal b) - a ν * Real.tanh (lam * a ν) * q ν b := by
-      dsimp [d]
-      ring
-    simp_rw [hrew, Finset.sum_sub_distrib, ← Finset.mul_sum, hq_mean, hq_sum]
-    ring
-  have hsub (ε : Fin m → Bool) : (∑ ν, a ν * signVal (ε ν)) - μQ = ∑ ν, d ν (ε ν) := by
-    dsimp [μQ, d]
-    rw [← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun ν _ => by ring
-  have hpair (i j : Fin m) :
-      ∑ ε : Fin m → Bool, w ε * (d i (ε i) * d j (ε j)) =
-        if i = j then ∑ b : Bool, q i b * (d i b * d i b) else 0 := by
-    by_cases hij : i = j
-    · subst hij
-      simp only [↓reduceIte]
-      have hp := hw_prod (fun ν b => if ν = i then d i b * d i b else 1)
-      have hl (ε : Fin m → Bool) :
-          (∏ ν : Fin m, if ν = i then d i (ε ν) * d i (ε ν) else 1) = d i (ε i) * d i (ε i) := by
-        simp
-      simp_rw [hl] at hp
-      rw [hp, Finset.prod_eq_single i]
-      · simp
-      · intro ν _ hν
-        simp only [hν, ↓reduceIte, mul_one]
-        exact hq_sum ν
-      · intro hi
-        exact (hi (Finset.mem_univ i)).elim
-    · simp only [hij, ↓reduceIte]
-      have hp := hw_prod (fun ν b => if ν = i then d i b else if ν = j then d j b else 1)
-      have hl (ε : Fin m → Bool) :
-          (∏ ν : Fin m, if ν = i then d i (ε ν) else if ν = j then d j (ε ν) else 1) =
-            d i (ε i) * d j (ε j) := by
-        rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ i)]
-        simp only [↓reduceIte]
-        congr 1
-        rw [Finset.prod_eq_single j]
-        · simp [Ne.symm hij]
-        · intro ν hν hνj
-          simp [Finset.ne_of_mem_erase hν, hνj]
-        · intro hj
-          exact (hj (Finset.mem_erase.mpr ⟨Ne.symm hij, Finset.mem_univ j⟩)).elim
-      simp_rw [hl] at hp
-      rw [hp]
-      exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp only [↓reduceIte]; exact hd_mean i)
-  simp_rw [hsub, sq, Finset.sum_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  calc ∑ i : Fin m, ∑ ε : Fin m → Bool, ∑ j : Fin m, w ε * (d i (ε i) * d j (ε j))
-      = ∑ i : Fin m, ∑ j : Fin m, ∑ ε : Fin m → Bool, w ε * (d i (ε i) * d j (ε j)) :=
-        Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-    _ = ∑ i : Fin m, ∑ b : Bool, q i b * (d i b * d i b) := by simp_rw [hpair]; simp
-    _ ≤ ∑ i : Fin m, a i ^ 2 := by
-        refine Finset.sum_le_sum fun i _ => ?_
-        have hfac : (∑ b : Bool, q i b * (d i b * d i b)) =
-            a i ^ 2 * ∑ b : Bool, q i b * (signVal b - Real.tanh (lam * a i)) ^ 2 := by
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun b _ => by dsimp [d]; ring
-        rw [hfac]
-        exact (mul_le_mul_of_nonneg_left (hq_var i) (sq_nonneg _)).trans_eq (mul_one _)
-    _ = ∑ i : Fin m, a i * a i := Finset.sum_congr rfl fun i _ => sq (a i)
-
-/-- **Exponential-tilting lower bound on a weighted Rademacher tail:** if the tilted mean
-`μ_Q = ∑ ν, a ν * tanh (lam * a ν)` satisfies `t + h < μ_Q` and `μ_Q + h ≤ u` with
-`∑ ν, a ν² ≤ h² / 2`, then
-`(1 / 2) * (∏ ν, cosh (lam * a ν)) * exp (-lam * u) ≤ ℙ(∑ ν, a ν * signVal (ε ν) > t)`. -/
-theorem expect_sum_mul_signVal_gt_ge_of_tilt {m : ℕ} (a : Fin m → ℝ) {lam t u h : ℝ}
-    (hlam : 0 ≤ lam) (hh : 0 < h)
-    (hlo : t + h < ∑ ν : Fin m, a ν * Real.tanh (lam * a ν))
-    (hhi : ∑ ν : Fin m, a ν * Real.tanh (lam * a ν) + h ≤ u)
-    (hvar : ∑ ν : Fin m, a ν ^ 2 ≤ h ^ 2 / 2) :
-    (1 / 2 : ℝ) * (∏ ν : Fin m, Real.cosh (lam * a ν)) * Real.exp (-lam * u) ≤
-      𝔼 ε : Fin m → Bool, if t < ∑ ν : Fin m, a ν * signVal (ε ν) then (1 : ℝ) else 0 := by
-  let q : Fin m → Bool → ℝ := fun ν b =>
-    Real.exp (lam * (signVal b * a ν)) / (2 * Real.cosh (lam * a ν))
-  let w : (Fin m → Bool) → ℝ := fun ε => ∏ ν : Fin m, q ν (ε ν)
-  let μQ : ℝ := ∑ ν : Fin m, a ν * Real.tanh (lam * a ν)
-  have hw_nn (ε : Fin m → Bool) : 0 ≤ w ε :=
-    Finset.prod_nonneg fun ν _ =>
-      div_nonneg (Real.exp_pos _).le (by linarith [Real.cosh_pos (lam * a ν)])
-  obtain ⟨hw_sum, hw_var⟩ := tilted_product_var_le a lam
-  have hbad : ∑ ε : Fin m → Bool,
-      (if |(∑ ν, a ν * signVal (ε ν)) - μQ| < h then (0 : ℝ) else w ε) ≤ 1 / 2 := by
-    have hpt (ε : Fin m → Bool) :
-        (if |(∑ ν, a ν * signVal (ε ν)) - μQ| < h then (0 : ℝ) else w ε) ≤
-          w ε * ((∑ ν, a ν * signVal (ε ν)) - μQ) ^ 2 / h ^ 2 := by
-      split_ifs with hε
-      · positivity
-      · push Not at hε
-        rw [le_div_iff₀ (sq_pos_of_pos hh)]
-        exact mul_le_mul_of_nonneg_left
-          (by nlinarith [sq_abs ((∑ ν, a ν * signVal (ε ν)) - μQ)]) (hw_nn ε)
-    calc _ ≤ ∑ ε, w ε * ((∑ ν, a ν * signVal (ε ν)) - μQ) ^ 2 / h ^ 2 :=
-            Finset.sum_le_sum fun ε _ => hpt ε
-      _ = (∑ ε, w ε * ((∑ ν, a ν * signVal (ε ν)) - μQ) ^ 2) / h ^ 2 := (Finset.sum_div _ _ _).symm
-      _ ≤ (h ^ 2 / 2) / h ^ 2 := div_le_div_of_nonneg_right (hw_var.trans hvar) (sq_nonneg h)
-      _ = 1 / 2 := by field_simp [hh.ne']
-  have hgood : (1 / 2 : ℝ) ≤ ∑ ε : Fin m → Bool,
-      if t < ∑ ν, a ν * signVal (ε ν) ∧ ∑ ν, a ν * signVal (ε ν) ≤ u then w ε else 0 := by
-    have hpt (ε : Fin m → Bool) : w ε ≤
-        (if t < ∑ ν, a ν * signVal (ε ν) ∧ ∑ ν, a ν * signVal (ε ν) ≤ u then w ε else 0) +
-        (if |(∑ ν, a ν * signVal (ε ν)) - μQ| < h then (0 : ℝ) else w ε) := by
-      by_cases hε : |(∑ ν, a ν * signVal (ε ν)) - μQ| < h
-      · have habs := abs_lt.mp hε
-        have hmem : t < ∑ ν, a ν * signVal (ε ν) ∧ ∑ ν, a ν * signVal (ε ν) ≤ u :=
-          ⟨by dsimp [μQ] at habs; linarith, by dsimp [μQ] at habs; linarith⟩
-        simp [hε, hmem]
-      · simp only [hε, ↓reduceIte]
-        split_ifs <;> linarith [hw_nn ε]
-    have hsum := Finset.sum_le_sum fun ε (_ : ε ∈ Finset.univ) => hpt ε
-    rw [hw_sum, Finset.sum_add_distrib] at hsum
-    linarith
-  set Z : ℝ := ∏ ν : Fin m, Real.cosh (lam * a ν)
-  have hZ_pos : 0 < Z := Finset.prod_pos fun ν _ => Real.cosh_pos _
-  have hw_eq (ε : Fin m → Bool) :
-      w ε = ((2 : ℝ) ^ m)⁻¹ * Real.exp (lam * ∑ ν, a ν * signVal (ε ν)) / Z := by
-    dsimp [w, q, Z]
-    rw [Finset.prod_div_distrib, Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ,
-      Fintype.card_fin, ← Real.exp_sum, ← Finset.mul_sum]
-    have hcomm : ∑ ν : Fin m, signVal (ε ν) * a ν = ∑ ν : Fin m, a ν * signVal (ε ν) :=
-      Finset.sum_congr rfl fun _ _ => mul_comm _ _
-    rw [hcomm]
-    ring
-  rw [Fintype.expect_eq_sum_div_card]
-  simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-  conv_rhs => rw [div_eq_inv_mul, Finset.mul_sum]
-  calc (1 / 2 : ℝ) * Z * Real.exp (-lam * u)
-      ≤ (∑ ε : Fin m → Bool,
-          if t < ∑ ν, a ν * signVal (ε ν) ∧ ∑ ν, a ν * signVal (ε ν) ≤ u then w ε else 0) *
-          (Z * Real.exp (-lam * u)) := by
-        rw [mul_assoc]
-        exact mul_le_mul_of_nonneg_right hgood (by positivity)
-    _ = ∑ ε : Fin m → Bool,
-          (if t < ∑ ν, a ν * signVal (ε ν) ∧ ∑ ν, a ν * signVal (ε ν) ≤ u then w ε else 0) *
-            (Z * Real.exp (-lam * u)) := Finset.sum_mul _ _ _
-    _ ≤ ∑ ε : Fin m → Bool, ((2 : ℝ) ^ m)⁻¹ *
-          if t < ∑ ν, a ν * signVal (ε ν) then (1 : ℝ) else 0 := by
-        refine Finset.sum_le_sum fun ε _ => ?_
-        by_cases hε : t < ∑ ν, a ν * signVal (ε ν) ∧ ∑ ν, a ν * signVal (ε ν) ≤ u
-        · simp only [hε, and_self, ↓reduceIte, mul_one, hw_eq ε]
-          have hcancel : ((2 : ℝ) ^ m)⁻¹ * Real.exp (lam * ∑ ν, a ν * signVal (ε ν)) / Z *
-              (Z * Real.exp (-lam * u)) =
-              ((2 : ℝ) ^ m)⁻¹ * Real.exp (lam * ((∑ ν, a ν * signVal (ε ν)) - u)) := by
-            field_simp [hZ_pos.ne']
-            rw [← Real.exp_add]
-            congr 1
-            ring
-          rw [hcancel]
-          exact (mul_le_mul_of_nonneg_left
-            (Real.exp_le_one_iff.mpr (by nlinarith [hε.2])) (by positivity)).trans_eq (mul_one _)
-        · simp only [hε, ↓reduceIte, zero_mul]
-          split_ifs <;> positivity
+/-! ### Exponential-tilting lower bound on good conditioning events -/
 
 private theorem expect_sum_mul_signVal_gt_ge_of_good {m : ℕ} (a : Fin m → ℝ)
     {N ε V B : ℝ} (hN : 0 < N) (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 4)
@@ -382,7 +82,7 @@ private theorem expect_sum_mul_signVal_gt_ge_of_good {m : ℕ} (a : Fin m → �
         ≤ ∑ ν, lam * a ν ^ 2 := Finset.sum_le_sum fun ν _ => by
           rw [hmul_tanh ν]
           have := mul_le_mul_of_nonneg_left
-            (tanh_le_self_of_nonneg (mul_nonneg hlam.le (abs_nonneg (a ν)))) (abs_nonneg (a ν))
+            (tanh_le_self (mul_nonneg hlam.le (abs_nonneg (a ν)))) (abs_nonneg (a ν))
           nlinarith [sq_abs (a ν)]
       _ = lam * V := by rw [← Finset.mul_sum, hVeq]
       _ = (1 + 4 * ε) * N := hlamV
@@ -545,20 +245,6 @@ private theorem expect_row_sum_signVal_sq_dev_le {m L : ℕ} (hm : 0 < m) (hL : 
     _ ≤ (2 * (m : ℝ) * (L : ℝ) ^ 2) / (δ * ((m : ℝ) * (L : ℝ))) ^ 2 :=
         div_le_div_of_nonneg_right hvar ht.le
     _ = 2 / (δ ^ 2 * (m : ℝ)) := by field_simp [hδ.ne', hmpos.ne', hLpos.ne']
-
-private theorem expect_col_prod {m K : ℕ} (f : (Fin m → Bool) → ℝ) :
-    (𝔼 ζ : Fin m → Fin K → Bool, ∏ i₀ : Fin K, f (fun ν => ζ ν i₀)) =
-      (𝔼 s : Fin m → Bool, f s) ^ K := by
-  let e : (Fin K → Fin m → Bool) ≃ (Fin m → Fin K → Bool) :=
-    (Equiv.curry _ _ _).symm.trans
-      ((Equiv.arrowCongr (Equiv.prodComm _ _) (Equiv.refl _)).trans (Equiv.curry _ _ _))
-  rw [← Fintype.expect_equiv e (fun ζ' => ∏ i₀ : Fin K, f (ζ' i₀))
-    (fun ζ => ∏ i₀ : Fin K, f (fun ν => ζ ν i₀)) (fun _ => rfl)]
-  rw [Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card,
-    ← Fintype.prod_sum (f := fun (_ : Fin K) (s : Fin m → Bool) => f s),
-    Finset.prod_const, Finset.card_univ, Fintype.card_fin, div_pow]
-  congr 1
-  simp [← pow_mul]
 
 private theorem mprv_converse_split_prob_le {m K L N : ℕ} (hKL : K + L = N)
     (hm : 0 < m) (hK : 2 ≤ K) (hL : 0 < L)
@@ -735,7 +421,7 @@ private theorem mprv_converse_split_prob_le {m K L N : ℕ} (hKL : K + L = N)
     change (𝔼 ζ : Fin m → Fin K → Bool,
         if ∀ i₀ : Fin K, ∑ ν, a ν * signVal (ζ ν i₀) ≤ (1 + 2 * ε) * Nr then (1 : ℝ) else 0) ≤ _
     simp_rw [hprod]
-    rw [expect_col_prod]
+    rw [expect_prod_coord_eq_pow]
     calc (𝔼 s : Fin m → Bool, f s) ^ K ≤ (Real.exp (-q)) ^ K := pow_le_pow_left₀ hf_nn hf_avg K
       _ = Real.exp (-((K : ℝ) * q)) := by
           rw [← Real.exp_natCast_mul]
@@ -764,52 +450,47 @@ private theorem mprv_converse_split_prob_le {m K L N : ℕ} (hKL : K + L = N)
           ((if badV η then (1 : ℝ) else 0) + (if badB η then (1 : ℝ) else 0)) +
           Real.exp (-((K : ℝ) * q))) := by
     refine Finset.expect_le_expect fun η _ => ?_
-    by_cases hηV : badV η
+    by_cases hbad : badV η ∨ badB η
     · have h1 : (𝔼 ζ : Fin m → Fin K → Bool,
           if ∀ i : Fin (K + L), crosstalk false (fun _ => false) i
               (fun ν => Fin.append (ζ ν) (η ν)) ≤ (1 + ε) * Nr then (1 : ℝ) else 0) ≤ 1 :=
-        (Finset.expect_le_expect fun _ _ => by split_ifs <;> norm_num).trans_eq
-          (Finset.expect_const Finset.univ_nonempty 1)
+        expect_boole_le_one _
       have hnn1 : 0 ≤ 𝔼 ζ : Fin m → Fin K → Bool, if badR ζ then (1 : ℝ) else 0 :=
         Finset.expect_nonneg fun _ _ => by split_ifs <;> norm_num
-      have hnn2 : 0 ≤ if badB η then (1 : ℝ) else 0 := by split_ifs <;> norm_num
-      simp only [hηV, ↓reduceIte]
+      have hge1 : (1 : ℝ) ≤ (if badV η then 1 else 0) + (if badB η then 1 else 0) := by
+        rcases hbad with hV | hB
+        · simp only [hV, ↓reduceIte]
+          split_ifs <;> norm_num
+        · simp only [hB, ↓reduceIte]
+          split_ifs <;> norm_num
       linarith [Real.exp_pos (-((K : ℝ) * q))]
-    · by_cases hηB : badB η
-      · have h1 : (𝔼 ζ : Fin m → Fin K → Bool,
-            if ∀ i : Fin (K + L), crosstalk false (fun _ => false) i
-                (fun ν => Fin.append (ζ ν) (η ν)) ≤ (1 + ε) * Nr then (1 : ℝ) else 0) ≤ 1 :=
-          (Finset.expect_le_expect fun _ _ => by split_ifs <;> norm_num).trans_eq
-            (Finset.expect_const Finset.univ_nonempty 1)
-        have hnn1 : 0 ≤ 𝔼 ζ : Fin m → Fin K → Bool, if badR ζ then (1 : ℝ) else 0 :=
-          Finset.expect_nonneg fun _ _ => by split_ifs <;> norm_num
-        simp only [hηV, hηB, ↓reduceIte]
-        linarith [Real.exp_pos (-((K : ℝ) * q))]
-      · simp only [hηV, hηB, ↓reduceIte, add_zero]
-        have hpt (ζ : Fin m → Fin K → Bool) :
-            (if ∀ i : Fin (K + L), crosstalk false (fun _ => false) i
-                (fun ν => Fin.append (ζ ν) (η ν)) ≤ (1 + ε) * Nr then (1 : ℝ) else 0) ≤
-            (if badR ζ then (1 : ℝ) else 0) +
-              (if ∀ i₀ : Fin K,
-                  (∑ ν : Fin m, (-(∑ l : Fin L, signVal (η ν l))) * signVal (ζ ν i₀)) ≤
-                    (1 + 2 * ε) * Nr then (1 : ℝ) else 0) := by
-          by_cases hE : ∀ i : Fin (K + L), crosstalk false (fun _ => false) i
-              (fun ν => Fin.append (ζ ν) (η ν)) ≤ (1 + ε) * Nr
-          · rw [ite_eq_left hE]
-            by_cases hR : badR ζ
-            · rw [ite_eq_left hR]
-              split_ifs <;> norm_num
-            · rw [ite_eq_right hR, zero_add, ite_eq_left]
-              intro i₀
-              have hi := hE (Fin.castAdd L i₀)
-              rw [hsplit_ct η ζ i₀] at hi
-              have hRlt : crosstalk true (fun _ => false) i₀ ζ < ε * Nr :=
-                lt_of_not_ge fun h => hR ⟨i₀, h⟩
-              linarith
-          · rw [ite_eq_right hE]
+    · push Not at hbad
+      obtain ⟨hηV, hηB⟩ := hbad
+      simp only [hηV, hηB, ↓reduceIte, add_zero]
+      have hpt (ζ : Fin m → Fin K → Bool) :
+          (if ∀ i : Fin (K + L), crosstalk false (fun _ => false) i
+              (fun ν => Fin.append (ζ ν) (η ν)) ≤ (1 + ε) * Nr then (1 : ℝ) else 0) ≤
+          (if badR ζ then (1 : ℝ) else 0) +
+            (if ∀ i₀ : Fin K,
+                (∑ ν : Fin m, (-(∑ l : Fin L, signVal (η ν l))) * signVal (ζ ν i₀)) ≤
+                  (1 + 2 * ε) * Nr then (1 : ℝ) else 0) := by
+        by_cases hE : ∀ i : Fin (K + L), crosstalk false (fun _ => false) i
+            (fun ν => Fin.append (ζ ν) (η ν)) ≤ (1 + ε) * Nr
+        · rw [ite_eq_left hE]
+          by_cases hR : badR ζ
+          · rw [ite_eq_left hR]
             split_ifs <;> norm_num
-        exact (Finset.expect_le_expect fun ζ _ => hpt ζ).trans
-          ((Finset.expect_add_distrib _ _ _).trans_le (add_le_add le_rfl (hcond η hηV hηB)))
+          · rw [ite_eq_right hR, zero_add, ite_eq_left]
+            intro i₀
+            have hi := hE (Fin.castAdd L i₀)
+            rw [hsplit_ct η ζ i₀] at hi
+            have hRlt : crosstalk true (fun _ => false) i₀ ζ < ε * Nr :=
+              lt_of_not_ge fun h => hR ⟨i₀, h⟩
+            linarith
+        · rw [ite_eq_right hE]
+          split_ifs <;> norm_num
+      exact (Finset.expect_le_expect fun ζ _ => hpt ζ).trans
+        ((Finset.expect_add_distrib _ _ _).trans_le (add_le_add le_rfl (hcond η hηV hηB)))
   refine hmain.trans ?_
   simp only [Finset.expect_add_distrib, Finset.expect_const Finset.univ_nonempty]
   linarith
@@ -949,6 +630,37 @@ private theorem tendsto_converse_ub {C ε δ : ℝ} (hC : 0 < C) (hε : 0 < ε) 
         tendsto_natCast_atTop_atTop).const_mul_atTop_of_neg (by norm_num))
   simpa using (t1.add (t2.add t3)).add t4
 
+private theorem converse_growth_eventually {C ε δ : ℝ} (hC : 0 < C) (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 4)
+    (hδ0 : 0 < δ) (h1δ : 0 < 1 - δ) {M : ℕ → ℕ}
+    (hM_lo : ∀ᶠ N : ℕ in atTop, C * (N : ℝ) / Real.log (N : ℝ) ≤ (M N : ℝ))
+    (hM_hi : Tendsto (fun N : ℕ => (M N : ℝ) / (N : ℝ)) atTop (𝓝 0)) :
+    ∀ᶠ N : ℕ in atTop,
+      4 ≤ N ∧ C * (N : ℝ) / Real.log (N : ℝ) ≤ (M N : ℝ) ∧
+      (1 : ℝ) ≤ Real.log (N : ℝ) ∧ (M N : ℝ) / (N : ℝ) < ε ^ 2 / 4 ∧
+      (4 : ℝ) ≤ (N : ℝ) ^ (1 - δ) ∧ (N : ℝ) ^ (-δ) < ε / 4 ∧
+      Real.log (N : ℝ) / (N : ℝ) ^ δ < ε ^ 2 / 4 ∧
+      Real.log (N : ℝ) / (N : ℝ) ^ (1 / 3 : ℝ) < min 1 (ε * ((1 - ε) * C) ^ 2 / 48) ∧
+      Real.log (N : ℝ) / (N : ℝ) < C * ε / 8 := by
+  have h1ε_pos : 0 < (1 - ε) * C := mul_pos (by linarith) hC
+  have hlog : Tendsto (fun N : ℕ => Real.log (N : ℝ)) atTop atTop :=
+    Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
+  have hN1 : ∀ᶠ N : ℕ in atTop, Real.log (N : ℝ) / (N : ℝ) < C * ε / 8 := by
+    filter_upwards [(tendsto_log_div_rpow_natCast one_pos).eventually
+      (gt_mem_nhds (by positivity : 0 < C * ε / 8))] with N hN
+    simpa [Real.rpow_one] using hN
+  filter_upwards [eventually_ge_atTop 4, hM_lo, hlog.eventually (eventually_ge_atTop 1),
+    hM_hi.eventually (gt_mem_nhds (by positivity : (0 : ℝ) < ε ^ 2 / 4)),
+    ((tendsto_rpow_atTop h1δ).comp tendsto_natCast_atTop_atTop).eventually (eventually_ge_atTop 4),
+    ((tendsto_rpow_neg_atTop hδ0).comp tendsto_natCast_atTop_atTop).eventually
+      (gt_mem_nhds (by positivity : (0 : ℝ) < ε / 4)),
+    (tendsto_log_div_rpow_natCast hδ0).eventually
+      (gt_mem_nhds (by positivity : (0 : ℝ) < ε ^ 2 / 4)),
+    (tendsto_log_div_rpow_natCast (by norm_num : (0 : ℝ) < 1 / 3)).eventually
+      (gt_mem_nhds (lt_min one_pos (by positivity : (0 : ℝ) < ε * ((1 - ε) * C) ^ 2 / 48))),
+    hN1] with
+    N h1 h2 h3 h4 h5 h6 h7 h8 h9
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
+
 /-- **Sublinear-load MPRV (1987) single-pattern stability converse (`C > 1/2`, [McEliece1987]):**
 for any `C > 1/2`, any load sequence `M : ℕ → ℕ` with `C * N / log N ≤ M(N)` eventually and
 `M(N) / N → 0`, and any pattern index sequence `μ : ∀ N, Fin (M N)`, a fixed pattern `ξ^{μ_N}`
@@ -973,14 +685,16 @@ theorem mprv_single_stability_converse_tendsto_one {C : ℝ} (hC : 1 / 2 < C)
     rw [le_div_iff₀ (by linarith : 0 < 2 * (9 + C))] at hle
     linarith
   have h1ε_pos : 0 < (1 - ε) * C := mul_pos (by linarith) hCpos
-  set κ : ℝ := (1 / 2 + 9 * ε) / ((1 - ε) * C)
+  set κ : ℝ := (1 / 2 + 9 * ε) / ((1 - ε) * C) with hκ_def
   have hκ_lt : κ < 1 := by
-    rw [show κ = (1 / 2 + 9 * ε) / ((1 - ε) * C) from rfl, div_lt_one h1ε_pos]
+    rw [hκ_def, div_lt_one h1ε_pos]
     linarith
-  set δ : ℝ := (1 - κ) / 3
-  have hδ_pos : 0 < δ := by dsimp [δ]; linarith
-  have hκ_pos : 0 < κ := by dsimp [κ]; positivity
-  have h1δ_pos : 0 < 1 - δ := by dsimp [δ]; linarith
+  set δ : ℝ := (1 - κ) / 3 with hδ_def
+  have hδ_pos : 0 < δ := by linarith [hδ_def]
+  have hκ_pos : 0 < κ := by
+    rw [hκ_def]
+    positivity
+  have h1δ_pos : 0 < 1 - δ := by linarith [hδ_def]
   suffices hzero : Tendsto (fun N : ℕ =>
       𝔼 ξ : Fin (M N) → Fin N → Bool,
         if ∀ i : Fin N, syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
@@ -992,68 +706,29 @@ theorem mprv_single_stability_converse_tendsto_one {C : ℝ} (hC : 1 / 2 < C)
         1 - 𝔼 ξ : Fin (M N) → Fin N → Bool,
           if ∀ i : Fin N, syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
               (ξ (μ N)) i = ξ (μ N) i then (1 : ℝ) else 0 := by
-      have h1 : (𝔼 ξ : Fin (M N) → Fin N → Bool,
-          ((if ∃ i : Fin N, syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
-              (ξ (μ N)) i ≠ ξ (μ N) i then (1 : ℝ) else 0) +
-          (if ∀ i : Fin N, syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
-              (ξ (μ N)) i = ξ (μ N) i then (1 : ℝ) else 0))) = 1 := by
-        have hpt (ξ : Fin (M N) → Fin N → Bool) :
-            (if ∃ i : Fin N, syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
-                (ξ (μ N)) i ≠ ξ (μ N) i then (1 : ℝ) else 0) +
-            (if ∀ i : Fin N, syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
-                (ξ (μ N)) i = ξ (μ N) i then (1 : ℝ) else 0) = 1 := by
-          by_cases h : ∀ i : Fin N,
-              syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
-                (ξ (μ N)) i = ξ (μ N) i
-          · simp [h]
-          · have hex : ∃ i : Fin N,
-                syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
-                  (ξ (μ N)) i ≠ ξ (μ N) i := by
-              push Not at h
-              exact h
-            simp [h, hex]
-        simp only [hpt, Finset.expect_const Finset.univ_nonempty]
-      rw [Finset.expect_add_distrib] at h1
-      linarith
+      simpa only [not_forall] using expect_boole_not (𝕜 := ℝ)
+        (fun ξ : Fin (M N) → Fin N → Bool =>
+          ∀ i : Fin N, syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
+            (ξ (μ N)) i = ξ (μ N) i)
     simp_rw [hrew]
     simpa using tendsto_const_nhds.sub hzero
   refine squeeze_zero' (Eventually.of_forall fun _ =>
     Finset.expect_nonneg fun _ _ => by split_ifs <;> norm_num) ?_
     (tendsto_converse_ub hCpos hε0 hδ_pos)
-  have hlog_atTop : Tendsto (fun N : ℕ => Real.log (N : ℝ)) atTop atTop :=
-    Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
-  have h_log1 : ∀ᶠ N : ℕ in atTop, (1 : ℝ) ≤ Real.log (N : ℝ) :=
-    hlog_atTop.eventually (eventually_ge_atTop 1)
-  have h_Msmall : ∀ᶠ N : ℕ in atTop, (M N : ℝ) / (N : ℝ) < ε ^ 2 / 4 :=
-    hM_hi.eventually (gt_mem_nhds (by positivity))
-  have h_Kbig : ∀ᶠ N : ℕ in atTop, (4 : ℝ) ≤ (N : ℝ) ^ (1 - δ) :=
-    ((tendsto_rpow_atTop h1δ_pos).comp tendsto_natCast_atTop_atTop).eventually
-      (eventually_ge_atTop 4)
-  have h_Ksmall : ∀ᶠ N : ℕ in atTop, (N : ℝ) ^ (-δ) < ε / 4 :=
-    ((tendsto_rpow_neg_atTop hδ_pos).comp tendsto_natCast_atTop_atTop).eventually
-      (gt_mem_nhds (by positivity))
-  have h_log_δ : ∀ᶠ N : ℕ in atTop, Real.log (N : ℝ) / (N : ℝ) ^ δ < ε ^ 2 / 4 :=
-    (tendsto_log_div_rpow_natCast hδ_pos).eventually (gt_mem_nhds (by positivity))
-  have h_log_third : ∀ᶠ N : ℕ in atTop,
-      Real.log (N : ℝ) / (N : ℝ) ^ (1 / 3 : ℝ) < min 1 (ε * ((1 - ε) * C) ^ 2 / 48) :=
-    (tendsto_log_div_rpow_natCast (by norm_num)).eventually
-      (gt_mem_nhds (lt_min one_pos (by positivity)))
-  have h_log_N : ∀ᶠ N : ℕ in atTop, Real.log (N : ℝ) / (N : ℝ) ^ (1 : ℝ) < C * ε / 8 :=
-    (tendsto_log_div_rpow_natCast one_pos).eventually (gt_mem_nhds (by positivity))
-  filter_upwards [eventually_ge_atTop 4, hM_lo, h_log1, h_Msmall, h_Kbig, h_Ksmall,
-    h_log_δ, h_log_third, h_log_N] with N hN4 hMlo hlog1 hMsm hKbig hKsm hlogδ hlog3 hlogN
+  filter_upwards [converse_growth_eventually hCpos hε0 hε1 hδ_pos h1δ_pos hM_lo hM_hi] with
+    N ⟨hN4, hMlo, hlog1, hMsm, hKbig, hKsm, hlogδ, hlog3, hlogN⟩
   have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr (by omega)
   have hlog_pos : 0 < Real.log (N : ℝ) := by linarith
-  rw [Real.rpow_one] at hlogN
   have hM_ge_big : 8 / ε ≤ (M N : ℝ) := by
     have h1 : Real.log (N : ℝ) < C * ε / 8 * (N : ℝ) := (div_lt_iff₀ hNpos).mp hlogN
     refine le_trans ?_ hMlo
     rw [div_le_div_iff₀ hε0 hlog_pos]
     linarith only [h1]
   have hM_ge_2 : 2 ≤ M N := by
-    have : (2 : ℝ) ≤ (M N : ℝ) :=
-      (show (2 : ℝ) ≤ 8 / ε by rw [le_div_iff₀ hε0]; linarith).trans hM_ge_big
-    exact_mod_cast this
+    have h2 : (2 : ℝ) ≤ 8 / ε := by
+      rw [le_div_iff₀ hε0]
+      linarith
+    exact_mod_cast h2.trans hM_ge_big
   have hM_le_ε2 : (M N : ℝ) ≤ ε ^ 2 / 4 * (N : ℝ) := ((div_lt_iff₀ hNpos).mp hMsm).le
   have hM_le_εN : (M N : ℝ) ≤ ε * (N : ℝ) := by nlinarith only [hM_le_ε2, hε0, hε1, hNpos]
   have hM_le_N : (M N : ℝ) ≤ (N : ℝ) := by nlinarith only [hM_le_εN, hε1, hNpos]
@@ -1097,10 +772,12 @@ theorem mprv_single_stability_converse_tendsto_one {C : ℝ} (hC : 1 / 2 < C)
   have hL_le_N : (L : ℝ) ≤ (N : ℝ) := by linarith [Nat.cast_nonneg (α := ℝ) K]
   have hred := mprv_converse_gauge_le (N := N) (Nat.sub_add_cancel (by omega : 1 ≤ M N)).symm
     withDiag (μ N) hε0.le (by linarith)
-  set Vlo : ℝ := (1 - ε) * C * (N : ℝ) ^ 2 / Real.log (N : ℝ)
+  set Vlo : ℝ := (1 - ε) * C * (N : ℝ) ^ 2 / Real.log (N : ℝ) with hVlo_def
   set B : ℝ := Real.sqrt (6 * (N : ℝ) * Real.log (N : ℝ))
   set q : ℝ := (1 / 2 : ℝ) * (N : ℝ) ^ (-κ)
-  have hVlo_pos : 0 < Vlo := by dsimp [Vlo]; positivity
+  have hVlo_pos : 0 < Vlo := by
+    rw [hVlo_def]
+    positivity
   have hVlo_le : Vlo ≤ (1 - ε / 2) * ((m : ℝ) * (L : ℝ)) := by
     have hprod : 1 - ε ≤ (1 - ε / 2) * (1 - ε / 4) * (1 - ε / 4) := by
       have h1 : 1 - 3 * ε / 4 ≤ (1 - ε / 2) * (1 - ε / 4) := by nlinarith only [hε0]
@@ -1109,7 +786,9 @@ theorem mprv_single_stability_converse_tendsto_one {C : ℝ} (hC : 1 / 2 < C)
         (m : ℝ) * (L : ℝ) :=
       mul_le_mul ((mul_le_mul_of_nonneg_left hMlo (by linarith)).trans hm_ge) hL_ge
         (mul_nonneg (by linarith only [hε1]) hNpos.le) (by positivity)
-    calc Vlo = (1 - ε) * (C * (N : ℝ) ^ 2 / Real.log (N : ℝ)) := by dsimp [Vlo]; ring
+    calc Vlo = (1 - ε) * (C * (N : ℝ) ^ 2 / Real.log (N : ℝ)) := by
+          rw [hVlo_def]
+          ring
       _ ≤ ((1 - ε / 2) * (1 - ε / 4) * (1 - ε / 4)) * (C * (N : ℝ) ^ 2 / Real.log (N : ℝ)) :=
           mul_le_mul_of_nonneg_right hprod (by positivity)
       _ = (1 - ε / 2) *
@@ -1125,14 +804,16 @@ theorem mprv_single_stability_converse_tendsto_one {C : ℝ} (hC : 1 / 2 < C)
   have hlamB : ((1 + 4 * ε) * (N : ℝ) / Vlo) ^ 2 * B ^ 2 ≤ ε / 2 := by
     have h14 : (1 + 4 * ε) ^ 2 ≤ 4 := by nlinarith only [hε0, hε1]
     have hcube : (Real.log (N : ℝ)) ^ 3 / (N : ℝ) ≤ ε * ((1 - ε) * C) ^ 2 / 48 := by
-      set u : ℝ := Real.log (N : ℝ) / (N : ℝ) ^ (1 / 3 : ℝ)
-      have hu_nn : 0 ≤ u := by dsimp [u]; positivity
+      set u : ℝ := Real.log (N : ℝ) / (N : ℝ) ^ (1 / 3 : ℝ) with hu_def
+      have hu_nn : 0 ≤ u := by
+        rw [hu_def]
+        positivity
       have hu_le1 : u ≤ 1 := (lt_of_lt_of_le hlog3 (min_le_left _ _)).le
       have hu_le : u ≤ ε * ((1 - ε) * C) ^ 2 / 48 :=
         (lt_of_lt_of_le hlog3 (min_le_right _ _)).le
       have hu3 : u ^ 3 = (Real.log (N : ℝ)) ^ 3 / (N : ℝ) := by
-        dsimp [u]
-        rw [div_pow, ← Real.rpow_natCast ((N : ℝ) ^ (1 / 3 : ℝ)) 3, ← Real.rpow_mul hNpos.le]
+        rw [hu_def, div_pow, ← Real.rpow_natCast ((N : ℝ) ^ (1 / 3 : ℝ)) 3,
+          ← Real.rpow_mul hNpos.le]
         norm_num
       rw [← hu3]
       have hu2 : u ^ 2 ≤ 1 := by nlinarith only [hu_nn, hu_le1]
@@ -1141,7 +822,7 @@ theorem mprv_single_stability_converse_tendsto_one {C : ℝ} (hC : 1 / 2 < C)
     rw [hB_sq]
     have heq : ((1 + 4 * ε) * (N : ℝ) / Vlo) ^ 2 * (6 * (N : ℝ) * Real.log (N : ℝ)) =
         (6 * (1 + 4 * ε) ^ 2 / ((1 - ε) * C) ^ 2) * ((Real.log (N : ℝ)) ^ 3 / (N : ℝ)) := by
-      dsimp [Vlo]
+      rw [hVlo_def]
       field_simp [hNpos.ne', hlog_pos.ne', h1ε_pos.ne']
     rw [heq]
     calc (6 * (1 + 4 * ε) ^ 2 / ((1 - ε) * C) ^ 2) * ((Real.log (N : ℝ)) ^ 3 / (N : ℝ))
@@ -1157,7 +838,7 @@ theorem mprv_single_stability_converse_tendsto_one {C : ℝ} (hC : 1 / 2 < C)
     refine mul_le_mul_of_nonneg_left (le_of_eq ?_) (by norm_num)
     rw [Real.rpow_def_of_pos hNpos]
     congr 1
-    dsimp [Vlo, κ]
+    rw [hVlo_def, hκ_def]
     field_simp [hNpos.ne', hlog_pos.ne', h1ε_pos.ne']
   refine hred.trans ((mprv_converse_split_prob_le hKL hm_pos hK_ge_2 hL_pos
     hε0 hε1 hVlo_pos hVlo_le hVhi_le (Real.sqrt_nonneg _) hlamB hq_le).trans ?_)
@@ -1182,14 +863,20 @@ theorem mprv_single_stability_converse_tendsto_one {C : ℝ} (hC : 1 / 2 < C)
           ≤ 2 * (ε ^ 2 / 4 * (N : ℝ) ^ δ) * (2 * (N : ℝ) * (N : ℝ) ^ (1 - δ)) :=
             mul_le_mul (by linarith) hden_le (by positivity) (by positivity)
         _ = ε ^ 2 * (N : ℝ) * ((N : ℝ) ^ δ * (N : ℝ) ^ (1 - δ)) := by ring
-        _ = (ε * (N : ℝ)) ^ 2 := by rw [hpow]; ring
+        _ = (ε * (N : ℝ)) ^ 2 := by
+            rw [hpow]
+            ring
     have hKN' : (K : ℝ) ≤ (N : ℝ) := by exact_mod_cast hK_le_N
     calc (K : ℝ) * Real.exp (-((ε * (N : ℝ)) ^ 2) / (2 * ((m : ℝ) * ((K - 1 : ℕ) : ℝ))))
         ≤ (N : ℝ) * Real.exp (-(2 * Real.log (N : ℝ))) :=
-          mul_le_mul hKN' (Real.exp_le_exp.mpr (by rw [neg_div]; linarith))
+          mul_le_mul hKN' (Real.exp_le_exp.mpr (by
+            rw [neg_div]
+            linarith))
             (Real.exp_pos _).le hNpos.le
       _ = Real.exp (-Real.log (N : ℝ)) := by
-          conv_lhs => lhs; rw [← Real.exp_log hNpos]
+          conv_lhs =>
+            lhs
+            rw [← Real.exp_log hNpos]
           rw [← Real.exp_add]
           congr 1
           ring
@@ -1208,10 +895,14 @@ theorem mprv_single_stability_converse_tendsto_one {C : ℝ} (hC : 1 / 2 < C)
         ≤ (N : ℝ) * (2 * Real.exp (-(3 * Real.log (N : ℝ)))) :=
           mul_le_mul hm_le_N
             (mul_le_mul_of_nonneg_left
-              (Real.exp_le_exp.mpr (by rw [neg_div]; linarith)) (by norm_num))
+              (Real.exp_le_exp.mpr (by
+                rw [neg_div]
+                linarith)) (by norm_num))
             (by positivity) hNpos.le
       _ = 2 * Real.exp (-2 * Real.log (N : ℝ)) := by
-          conv_lhs => lhs; rw [← Real.exp_log hNpos]
+          conv_lhs =>
+            lhs
+            rw [← Real.exp_log hNpos]
           rw [mul_left_comm, ← Real.exp_add]
           congr 2
           ring
@@ -1224,7 +915,7 @@ theorem mprv_single_stability_converse_tendsto_one {C : ℝ} (hC : 1 / 2 < C)
             have : (N : ℝ) ^ (1 - δ) * (N : ℝ) ^ (-κ) = (N : ℝ) ^ (2 * δ) := by
               rw [← Real.rpow_add hNpos]
               congr 1
-              dsimp [δ]
+              rw [hδ_def]
               ring
             linarith
         _ ≤ (K : ℝ) * ((1 / 2 : ℝ) * (N : ℝ) ^ (-κ)) :=
@@ -1236,7 +927,7 @@ theorem mprv_single_stability_converse_tendsto_one {C : ℝ} (hC : 1 / 2 < C)
 
 /-- Witness: for `M(N) = max 1 ⌈N / log N⌉₊` (`C = 1 > 1/2`), a fixed pattern fails to be a
 fixed point of the zero-diagonal Hopfield update with probability tending to `1`. -/
-private example :
+example :
     Tendsto (fun N : ℕ =>
       𝔼 ξ : Fin (max 1 ⌈(N : ℝ) / Real.log (N : ℝ)⌉₊) → Fin N → Bool,
         if ∃ i : Fin N, syncStep (hebbianZeroDiag ξ) 0 (ξ ⟨0, by positivity⟩) i ≠
