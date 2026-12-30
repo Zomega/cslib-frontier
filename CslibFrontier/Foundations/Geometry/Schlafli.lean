@@ -230,7 +230,9 @@ private theorem card_snoc_filter {n : ℕ} (S : Finset (Fin (n + 1) → Bool)) (
     (fun s' hs' => by
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hs'
       simp [hs'])
-    (fun s₁ _ s₂ _ h => by funext i; simpa using congrFun h i.castSucc)
+    (fun s₁ _ s₂ _ h => by
+      funext i
+      simpa using congrFun h i.castSucc)
     (fun s hs => by
       simp only [Finset.mem_filter] at hs
       refine ⟨Fin.init s, ?_, by rw [← hs.2, Fin.snoc_init_self]⟩
@@ -321,11 +323,15 @@ theorem realizedSignPatterns_snoc_step {V : Type*} [AddCommGroup V] [Module ℝ 
       · simp only [Fin.snoc_last, signVal_false, one_mul, map_add, map_smul, smul_eq_mul, hw0, hv₀]
         linarith
       · simp only [Fin.snoc_castSucc, map_add, map_smul, smul_eq_mul]
-        have h1 := (hpert i).1; dsimp only [ℓ'] at h1; linarith
+        have h1 := (hpert i).1
+        dsimp only [ℓ'] at h1
+        linarith
       · simp only [Fin.snoc_last, signVal_true, map_sub, map_smul, smul_eq_mul, hw0, hv₀]
         linarith
       · simp only [Fin.snoc_castSucc, map_sub, map_smul, smul_eq_mul]
-        have h2 := (hpert i).2; dsimp only [ℓ'] at h2; linarith
+        have h2 := (hpert i).2
+        dsimp only [ℓ'] at h2
+        linarith
   rw [hsplit, ← Finset.card_union_add_card_inter, hAB_union, hAB_inter]
 
 /-- **Schläfli's theorem:** for `n ≥ 1` and any family `ℓ : Fin n → (V →ₗ[ℝ] ℝ)` of linear
@@ -341,7 +347,9 @@ theorem schlafli_card_signPatterns :
           2 * ∑ k ∈ Finset.range (Module.finrank ℝ V), Nat.choose (n - 1) k := by
   intro n
   induction n with
-  | zero => intro hn; omega
+  | zero =>
+    intro hn
+    omega
   | succ m ih =>
     intro _ V _ _ _ ℓ hℓ
     rcases Nat.eq_zero_or_pos (Module.finrank ℝ V) with hd0 | hd
@@ -366,8 +374,10 @@ theorem schlafli_card_signPatterns :
       have hsum : ∑ k ∈ Finset.range (Module.finrank ℝ V), Nat.choose 0 k = 1 := by
         rw [Finset.sum_eq_single 0]
         · simp
-        · intro k _ hk; exact Nat.choose_eq_zero_of_lt (Nat.pos_of_ne_zero hk)
-        · intro h; exact absurd (Finset.mem_range.mpr hd) h
+        · intro k _ hk
+          exact Nat.choose_eq_zero_of_lt (Nat.pos_of_ne_zero hk)
+        · intro h
+          exact absurd (Finset.mem_range.mpr hd) h
       simp [hsum]
     | succ n =>
       obtain ⟨v₀, hv₀⟩ :=
@@ -383,7 +393,9 @@ theorem schlafli_card_signPatterns :
       have hstep := realizedSignPatterns_snoc_step ℓ hv₀
       have hih1 := ih (by omega) (fun i => ℓ i.castSucc) (inGeneralPosition_castSucc hℓ)
       have hih2 := ih (by omega) (fun i => (ℓ i.castSucc).comp H.subtype)
-        (by rw [hfinH]; exact inGeneralPosition_restrict_ker hd hℓ)
+        (by
+          rw [hfinH]
+          exact inGeneralPosition_restrict_ker hd hℓ)
       rw [hstep, hih1, hih2, hfinH, show n + 1 - 1 = n from rfl,
         show n + 2 - 1 = n + 1 from rfl, ← mul_add, schlafli_sum_rec n _ hd]
 
