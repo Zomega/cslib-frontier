@@ -316,39 +316,48 @@ theorem mprv_neuron_error_prob_le {M N : ℕ} (hM : 2 ≤ M) (hN : 2 ≤ N)
     rw [signVal_mul_localField_hebbianCoupling_insertNth] at hle
     linarith
 
-/-- **Finite-`N` single-pattern exact stability bound ([McEliece1987]):** for `M ≥ 2`, `N ≥ 2`,
+/-- **Finite-`N` single-pattern exact stability bound ([McEliece1987]):** for `M ≥ 2`,
 any pattern index `μ : Fin M`, and both zero-diagonal and with-diagonal Hebbian couplings,
 `ℙ(∃ i, T_i(ξ^μ) ≠ ξ^μ_i) ≤ N * exp (-(N - 1) / (2 (M - 1)))`. -/
-theorem mprv_single_stability_prob_le {M N : ℕ} (hM : 2 ≤ M) (hN : 2 ≤ N)
+theorem mprv_single_stability_prob_le {M N : ℕ} (hM : 2 ≤ M)
     (withDiag : Bool) (μ : Fin M) :
     (𝔼 ξ : Fin M → Fin N → Bool,
       if ∃ i : Fin N, syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
           (ξ μ) i ≠ ξ μ i then (1 : ℝ) else 0) ≤
       (N : ℝ) * Real.exp (-((N - 1 : ℕ) : ℝ) / (2 * ((M - 1 : ℕ) : ℝ))) := by
-  refine (expect_indicator_exists_le _).trans ?_
-  have hN1 : (0 : ℝ) < ((N - 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hM1 : (0 : ℝ) < ((M - 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hterm (i : Fin N) :
-      (𝔼 ξ : Fin M → Fin N → Bool,
-        if syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
-            (ξ μ) i ≠ ξ μ i then (1 : ℝ) else 0) ≤
-        Real.exp (-((N - 1 : ℕ) : ℝ) / (2 * ((M - 1 : ℕ) : ℝ))) := by
-    refine (mprv_neuron_error_prob_le hM hN withDiag μ i id hN1.le fun x => ?_).trans_eq ?_
-    · simp only [id_eq, signVal_mul_self, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-        nsmul_eq_mul, mul_one]
-      have hcast : ((N - 1 : ℕ) : ℝ) = (N : ℝ) - 1 := by
-        rw [Nat.cast_sub (by omega : 1 ≤ N), Nat.cast_one]
-      cases withDiag <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> linarith
-    · congr 1
-      field_simp [hN1.ne', hM1.ne']
-  calc ∑ i : Fin N, _ ≤ ∑ _i : Fin N,
-          Real.exp (-((N - 1 : ℕ) : ℝ) / (2 * ((M - 1 : ℕ) : ℝ))) :=
-        Finset.sum_le_sum fun i _ => hterm i
-    _ = (N : ℝ) * Real.exp (-((N - 1 : ℕ) : ℝ) / (2 * ((M - 1 : ℕ) : ℝ))) := by simp
+  by_cases hN : 2 ≤ N
+  · refine (expect_indicator_exists_le _).trans ?_
+    have hN1 : (0 : ℝ) < ((N - 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (by omega)
+    have hM1 : (0 : ℝ) < ((M - 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (by omega)
+    have hterm (i : Fin N) :
+        (𝔼 ξ : Fin M → Fin N → Bool,
+          if syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
+              (ξ μ) i ≠ ξ μ i then (1 : ℝ) else 0) ≤
+          Real.exp (-((N - 1 : ℕ) : ℝ) / (2 * ((M - 1 : ℕ) : ℝ))) := by
+      refine (mprv_neuron_error_prob_le hM hN withDiag μ i id hN1.le fun x => ?_).trans_eq ?_
+      · simp only [id_eq, signVal_mul_self, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+          nsmul_eq_mul, mul_one]
+        have hcast : ((N - 1 : ℕ) : ℝ) = (N : ℝ) - 1 := by
+          rw [Nat.cast_sub (by omega : 1 ≤ N), Nat.cast_one]
+        cases withDiag <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> linarith
+      · congr 1
+        field_simp [hN1.ne', hM1.ne']
+    calc ∑ i : Fin N, _ ≤ ∑ _i : Fin N,
+            Real.exp (-((N - 1 : ℕ) : ℝ) / (2 * ((M - 1 : ℕ) : ℝ))) :=
+          Finset.sum_le_sum fun i _ => hterm i
+      _ = (N : ℝ) * Real.exp (-((N - 1 : ℕ) : ℝ) / (2 * ((M - 1 : ℕ) : ℝ))) := by simp
+  · rcases N with _ | _ | N
+    · simp
+    · simp only [Nat.sub_self, Nat.cast_zero, neg_zero, zero_div, Real.exp_zero, mul_one]
+      exact (Finset.expect_le_expect (f := fun ξ : Fin M → Fin 1 → Bool =>
+        if ∃ i : Fin 1, syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
+            (ξ μ) i ≠ ξ μ i then (1 : ℝ) else 0) (g := fun _ => (1 : ℝ)) fun _ _ => by
+        split_ifs <;> norm_num).trans_eq (by simp [Finset.expect_const])
+    · omega
 
-/-- **Finite-`N` all-pattern simultaneous stability bound ([McEliece1987]):** for `M ≥ 2`, `N ≥ 2`,
+/-- **Finite-`N` all-pattern simultaneous stability bound ([McEliece1987]):** for `M ≥ 2`,
 `ℙ(∃ μ i, T_i(ξ^μ) ≠ ξ^μ_i) ≤ M * N * exp (-(N - 1) / (2 (M - 1)))`. -/
-theorem mprv_all_stability_prob_le {M N : ℕ} (hM : 2 ≤ M) (hN : 2 ≤ N) (withDiag : Bool) :
+theorem mprv_all_stability_prob_le {M N : ℕ} (hM : 2 ≤ M) (withDiag : Bool) :
     (𝔼 ξ : Fin M → Fin N → Bool,
       if ∃ (μ : Fin M) (i : Fin N),
           syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
@@ -357,7 +366,7 @@ theorem mprv_all_stability_prob_le {M N : ℕ} (hM : 2 ≤ M) (hN : 2 ≤ N) (wi
   refine (expect_indicator_exists_le _).trans ?_
   calc ∑ μ : Fin M, _ ≤ ∑ _μ : Fin M,
           (N : ℝ) * Real.exp (-((N - 1 : ℕ) : ℝ) / (2 * ((M - 1 : ℕ) : ℝ))) :=
-        Finset.sum_le_sum fun μ _ => mprv_single_stability_prob_le hM hN withDiag μ
+        Finset.sum_le_sum fun μ _ => mprv_single_stability_prob_le hM withDiag μ
     _ = _ := by simp [mul_assoc]
 
 private theorem single_pattern_syncStep_eq {N : ℕ} (withDiag : Bool)
@@ -389,7 +398,7 @@ private theorem single_pattern_syncStep_eq {N : ℕ} (withDiag : Bool)
 /-- Finite-`N` single-pattern one-step synchronous recovery bound from Hamming radius `ρ * N`, for
 any fixed corruption map `g` depending only on `ξ μ`. Also holds for `M = 1` (probability `0`
 once `(1 - 2 ρ) * N > 1`). -/
-theorem mprv_single_recovery_prob_le {M N : ℕ} (hN : 2 ≤ N) (withDiag : Bool)
+theorem mprv_single_recovery_prob_le {M N : ℕ} (withDiag : Bool)
     (μ : Fin M) {ρ : ℝ} (g : (Fin N → Bool) → (Fin N → Bool))
     (hg : ∀ x, (hammingDist x (g x) : ℝ) ≤ ρ * (N : ℝ))
     (hpos : 0 < (1 - 2 * ρ) * (N : ℝ) - (M : ℝ)) :
@@ -441,6 +450,9 @@ theorem mprv_single_recovery_prob_le {M N : ℕ} (hN : 2 ≤ N) (withDiag : Bool
     simp [hzero]
   · simp only [hMle, ↓reduceIte]
     have hM2 : 2 ≤ M := by omega
+    have hρN : 0 ≤ ρ * (N : ℝ) := (Nat.cast_nonneg _).trans (hg (fun _ => false))
+    have hMN : M < N := Nat.cast_lt.mp (by linarith : (M : ℝ) < (N : ℝ))
+    have hN : 2 ≤ N := by omega
     refine (expect_indicator_exists_le _).trans ?_
     calc ∑ i : Fin N, _ ≤ ∑ _i : Fin N,
             Real.exp (-(((1 - 2 * ρ) * (N : ℝ) - (M : ℝ)) ^ 2) /
@@ -451,7 +463,7 @@ theorem mprv_single_recovery_prob_le {M N : ℕ} (hN : 2 ≤ N) (withDiag : Bool
 
 /-- Finite-`N` all-pattern one-step synchronous recovery bound from Hamming radius `ρ * N`, for
 any fixed family of corruption maps `g μ` depending only on `ξ μ`. -/
-theorem mprv_all_recovery_prob_le {M N : ℕ} (hN : 2 ≤ N) (withDiag : Bool)
+theorem mprv_all_recovery_prob_le {M N : ℕ} (withDiag : Bool)
     {ρ : ℝ} (g : Fin M → (Fin N → Bool) → (Fin N → Bool))
     (hg : ∀ μ x, (hammingDist x (g μ x) : ℝ) ≤ ρ * (N : ℝ))
     (hpos : 0 < (1 - 2 * ρ) * (N : ℝ) - (M : ℝ)) :
@@ -468,7 +480,7 @@ theorem mprv_all_recovery_prob_le {M N : ℕ} (hN : 2 ≤ N) (withDiag : Bool)
            else (N : ℝ) * Real.exp (-(((1 - 2 * ρ) * (N : ℝ) - (M : ℝ)) ^ 2) /
              (2 * (((M - 1 : ℕ) : ℝ) * ((N - 1 : ℕ) : ℝ))))) :=
         Finset.sum_le_sum fun μ _ =>
-          mprv_single_recovery_prob_le hN withDiag μ (g μ) (hg μ) hpos
+          mprv_single_recovery_prob_le withDiag μ (g μ) (hg μ) hpos
     _ = _ := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
         by_cases hMle : M ≤ 1 <;> simp [hMle, mul_assoc]
@@ -607,7 +619,7 @@ theorem mprv_single_recovery_tendsto_zero {C ρ : ℝ} (hC : C < 1 / 2)
     (tendsto_exp_neg_mul_log_natCast (sub_pos.mpr hκ1))
   filter_upwards [mprv_exponent_eventually_ge hC'0 hρ1 (by linarith) hκlt hM'] with
     N ⟨hN2, _, hsig, hexp⟩
-  refine (mprv_single_recovery_prob_le hN2 withDiag (μ N) (g N) (hg N) hsig).trans ?_
+  refine (mprv_single_recovery_prob_le withDiag (μ N) (g N) (hg N) hsig).trans ?_
   by_cases hMle : M N ≤ 1
   · simp only [hMle, ↓reduceIte]
     exact (Real.exp_pos _).le
@@ -677,7 +689,7 @@ theorem mprv_all_recovery_tendsto_zero {C ρ : ℝ} (hC : C < 1 / 4)
     (tendsto_exp_neg_mul_log_natCast (sub_pos.mpr hκ2))
   filter_upwards [mprv_exponent_eventually_ge hC'0 hρ1 (by linarith) hκlt hM'] with
     N ⟨hN2, hMN, hsig, hexp⟩
-  refine (mprv_all_recovery_prob_le hN2 withDiag (g N) (hg N) hsig).trans ?_
+  refine (mprv_all_recovery_prob_le withDiag (g N) (hg N) hsig).trans ?_
   by_cases hMle : M N ≤ 1
   · simp only [hMle, ↓reduceIte]
     exact (Real.exp_pos _).le
@@ -721,7 +733,7 @@ private example :
   have h1 : (𝔼 ξ : Fin 2 → Fin 4 → Bool,
       if ∃ i : Fin 4, syncStep (hebbianZeroDiag ξ) 0 (ξ 0) i ≠ ξ 0 i
         then (1 : ℝ) else 0) ≤ (4 : ℝ) * Real.exp (-(3 : ℝ) / 2) := by
-    simpa using mprv_single_stability_prob_le (M := 2) (N := 4) (by norm_num) (by norm_num) false 0
+    simpa using mprv_single_stability_prob_le (M := 2) (N := 4) (by norm_num) false 0
   have h2 : (4 : ℝ) * Real.exp (-(3 : ℝ) / 2) < 1 := by
     have hgt : (4 : ℝ) < Real.exp ((3 : ℝ) / 2) := by
       have h3 : (2 : ℝ) < Real.exp ((3 : ℝ) / 4) := by
