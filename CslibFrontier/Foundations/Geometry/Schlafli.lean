@@ -44,6 +44,11 @@ Cover's function-counting theorem.
 
 * `Cslib.ForMathlib.mem_realizedSignPatterns`: membership characterization for
   `realizedSignPatterns`.
+* `Cslib.ForMathlib.inGeneralPosition_ne_zero`, `Cslib.ForMathlib.inGeneralPosition_castSucc`,
+  `Cslib.ForMathlib.inGeneralPosition_restrict_ker`: deletion and hyperplane-kernel restriction
+  laws for `InGeneralPosition`.
+* `Cslib.ForMathlib.realizedSignPatterns_snoc_step`: deletion–restriction cardinality recurrence
+  for `realizedSignPatterns`.
 * `Cslib.ForMathlib.schlafli_card_signPatterns`: Schläfli's exact count
   `(realizedSignPatterns ℓ).card = 2 * ∑ k ∈ Finset.range (Module.finrank ℝ V), (n - 1).choose k`.
 
@@ -105,14 +110,16 @@ private theorem exists_pos_perturb {n : ℕ} (a b : Fin n → ℝ) (ha : ∀ i, 
   have h1 := abs_le.mp habs
   exact ⟨by linarith [ha i], by linarith [ha i]⟩
 
-private theorem inGeneralPosition_ne_zero {W : Type*} [AddCommGroup W] [Module ℝ W]
+/-- In general position with `d ≥ 1`, every vector in the family is nonzero. -/
+theorem inGeneralPosition_ne_zero {W : Type*} [AddCommGroup W] [Module ℝ W]
     {d n : ℕ} (hd : 1 ≤ d) {v : Fin n → W} (hv : InGeneralPosition d v) (i : Fin n) :
     v i ≠ 0 := by
   have hli := hv {i} (by simpa using hd)
   intro h0
   exact hli.ne_zero ⟨i, Finset.mem_singleton_self i⟩ h0
 
-private theorem inGeneralPosition_castSucc {W : Type*} [AddCommGroup W] [Module ℝ W]
+/-- Dropping the last element preserves `d`-general position. -/
+theorem inGeneralPosition_castSucc {W : Type*} [AddCommGroup W] [Module ℝ W]
     {d n : ℕ} {v : Fin (n + 1) → W} (hv : InGeneralPosition d v) :
     InGeneralPosition d (fun i : Fin n => v i.castSucc) := by
   intro S hS
@@ -134,7 +141,9 @@ private theorem exists_eval_eq_one_of_ne_zero {V : Type*} [AddCommGroup V] [Modu
   obtain ⟨v, hv⟩ := hex
   exact ⟨(f v)⁻¹ • v, by simp [map_smul, inv_mul_cancel₀ hv]⟩
 
-private theorem inGeneralPosition_restrict_ker {V : Type*} [AddCommGroup V] [Module ℝ V]
+/-- Restricting the first `n` linear functionals of a `d`-general-position family (`d ≥ 1`) to
+the hyperplane `ker (ℓ (Fin.last n))` yields a `(d - 1)`-general-position family. -/
+theorem inGeneralPosition_restrict_ker {V : Type*} [AddCommGroup V] [Module ℝ V]
     {d n : ℕ} (hd : 1 ≤ d) {ℓ : Fin (n + 1) → (V →ₗ[ℝ] ℝ)}
     (hℓ : InGeneralPosition d ℓ) :
     InGeneralPosition (d - 1)
@@ -228,7 +237,11 @@ private theorem card_snoc_filter {n : ℕ} (S : Finset (Fin (n + 1) → Bool)) (
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, ← hs.2, Fin.snoc_init_self]
       exact hs.1)
 
-private theorem realizedSignPatterns_snoc_step {V : Type*} [AddCommGroup V] [Module ℝ V] {n : ℕ}
+/-- Deletion–restriction recurrence for strictly realizable sign patterns: if the last
+functional `ℓ (Fin.last n)` is nonzero (witnessed by `ℓ (Fin.last n) v₀ = 1`), then the number
+of sign patterns realized by `ℓ` equals the number realized by the first `n` functionals plus
+the number realized by their restrictions to the hyperplane `ker (ℓ (Fin.last n))`. -/
+theorem realizedSignPatterns_snoc_step {V : Type*} [AddCommGroup V] [Module ℝ V] {n : ℕ}
     (ℓ : Fin (n + 1) → (V →ₗ[ℝ] ℝ)) {v₀ : V} (hv₀ : ℓ (Fin.last n) v₀ = 1) :
     let ℓ' : Fin n → (V →ₗ[ℝ] ℝ) := fun i => ℓ i.castSucc
     let H : Submodule ℝ V := LinearMap.ker (ℓ (Fin.last n))
