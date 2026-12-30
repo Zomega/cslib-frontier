@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
+import CslibFrontier.Foundations.Probability.Gaussian.LipschitzConcentration
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import Mathlib.MeasureTheory.Constructions.HaarToSphere
-import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace
 
 /-!
 # Uniform sphere measure and Gaussian polar decomposition
@@ -24,9 +24,8 @@ normalization `x ↦ ‖x‖⁻¹ • x`. Using Mathlib's `stdGaussian_map` and 
 
 * `O(d)`-invariance of `sphereMeasure d` (`sphereMeasure_map_linearIsometryEquiv`) and an explicit
   Householder reflection sending `e₀` to any unit vector (`exists_linearIsometryEquiv_e0`).
-* Explicit Lebesgue density of `stdGaussian` (`stdGaussian_eq_withDensity`) and exact polar
-  factorization into independent radius and uniform direction (`stdGaussian_polar_factor`,
-  `integral_stdGaussian_normalize_norm`).
+* Exact polar factorization of `stdGaussian` into independent radius and uniform direction
+  (`stdGaussian_polar_factor`, `integral_stdGaussian_normalize_norm`).
 
 ## Main definitions
 
@@ -100,46 +99,7 @@ theorem exists_linearIsometryEquiv_e0 {d : ℕ} (hd : 1 ≤ d) {x : EuclideanSpa
   let e0 : EuclideanSpace ℝ (Fin d) := EuclideanSpace.single ⟨0, hd⟩ 1
   exact ⟨Submodule.reflection (ℝ ∙ (e0 - x))ᗮ, Submodule.reflection_sub (by simp [e0, hx])⟩
 
-/-! ### Gaussian density and polar decomposition -/
-
-/-- Explicit Lebesgue density of the standard Gaussian measure on `EuclideanSpace ℝ (Fin d)`. -/
-theorem stdGaussian_eq_withDensity (d : ℕ) :
-    stdGaussian (EuclideanSpace ℝ (Fin d)) =
-      volume.withDensity (fun x : EuclideanSpace ℝ (Fin d) =>
-        ENNReal.ofReal ((√(2 * π))⁻¹ ^ d * Real.exp (-‖x‖ ^ 2 / 2))) := by
-  have hpi : ∀ n : ℕ, (Measure.pi fun _ : Fin n => gaussianReal 0 1) =
-      volume.withDensity (fun x : Fin n → ℝ => ∏ i, gaussianPDF 0 1 (x i)) := by
-    intro n
-    induction n with
-    | zero =>
-      rw [show (fun x : Fin 0 → ℝ => ∏ i : Fin 0, gaussianPDF 0 1 (x i)) = 1 from
-          funext fun _ => Finset.prod_empty, withDensity_one, Measure.pi_of_empty,
-        show (volume : Measure (Fin 0 → ℝ)) = Measure.pi fun _ => volume from rfl,
-        Measure.pi_of_empty]
-    | succ n ih =>
-      let e := (MeasurableEquiv.piFinSuccAbove (fun _ : Fin (n + 1) => ℝ) 0).symm
-      rw [← (measurePreserving_piFinSuccAbove
-            (fun _ : Fin (n + 1) => gaussianReal 0 1) 0).symm.map_eq,
-        ih, gaussianReal_of_var_ne_zero 0 one_ne_zero,
-        prod_withDensity (measurable_gaussianPDF 0 1)
-          (Finset.measurable_prod _ fun _ _ => by fun_prop)]
-      ext s hs
-      rw [Measure.map_apply e.measurable hs, withDensity_apply _ (e.measurable hs),
-        withDensity_apply _ hs,
-        ← (volume_preserving_piFinSuccAbove _ 0).symm.setLIntegral_comp_preimage_emb
-          e.measurableEmbedding]
-      exact setLIntegral_congr_fun (e.measurable hs) fun _ _ => by simp [Fin.prod_univ_succ]
-  have hmp := PiLp.volume_preserving_toLp (Fin d)
-  rw [← map_pi_eq_stdGaussian, hpi]
-  ext s hs
-  rw [Measure.map_apply hmp.measurable hs, withDensity_apply _ (hmp.measurable hs),
-    withDensity_apply _ hs,
-    ← hmp.setLIntegral_comp_preimage_emb (MeasurableEquiv.toLp 2 (Fin d → ℝ)).measurableEmbedding]
-  refine setLIntegral_congr_fun (hmp.measurable hs) fun x _ => ?_
-  simp only [gaussianPDF, gaussianPDFReal, NNReal.coe_one, mul_one, sub_zero,
-    EuclideanSpace.norm_sq_eq, Real.norm_eq_abs, sq_abs]
-  rw [← ENNReal.ofReal_prod_of_nonneg (fun _ _ => by positivity), prod_mul_distrib, prod_const,
-    card_univ, Fintype.card_fin, ← Real.exp_sum, ← sum_div, ← sum_neg_distrib]
+/-! ### Gaussian polar decomposition -/
 
 /-- Polar factorization of `stdGaussian` on `EuclideanSpace ℝ (Fin (m + 1))`: radius `‖x‖` and
 direction `normalizeVec x` are independent, and the radial law is proportional to
@@ -178,12 +138,14 @@ theorem stdGaussian_polar_factor (m : ℕ) :
       Subtype.range_coe, restrict_compl_singleton]
   have hstd : stdGaussian E = (μS.prod νR).map φ := by
     rw [show μS.prod νR = (μS.prod μR).withDensity (fun p => ρ p.2.val) from
-        prod_withDensity_right (by fun_prop), stdGaussian_eq_withDensity (m + 1)]
+        prod_withDensity_right (by fun_prop), stdGaussian_eq_withDensity (E := E)]
     ext s hs
     rw [withDensity_apply _ hs, Measure.map_apply hφ_meas hs, withDensity_apply _ (hφ_meas hs),
       ← hφ_vol, setLIntegral_map (f := fun x : E =>
-        ENNReal.ofReal ((√(2 * π))⁻¹ ^ (m + 1) * Real.exp (-‖x‖ ^ 2 / 2))) hs (by fun_prop) hφ_meas]
-    exact setLIntegral_congr_fun (hφ_meas hs) fun p _ => by simp [ρ, hφ_norm p]
+        ENNReal.ofReal (Real.exp (-‖x‖ ^ 2 / 2) / √(2 * π) ^ Module.finrank ℝ E))
+        hs (by fun_prop) hφ_meas]
+    exact setLIntegral_congr_fun (hφ_meas hs) fun p _ => by
+      simp only [ρ, hφ_norm p, E, finrank_euclideanSpace_fin, div_eq_inv_mul, inv_pow]
   have hcS0 : μS Set.univ ≠ 0 :=
     mt Measure.measure_univ_eq_zero.mp (Measure.toSphere_ne_zero (μ := (volume : Measure E)))
   have hprod_one : μS Set.univ * νR Set.univ = 1 := by
