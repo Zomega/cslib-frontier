@@ -17,7 +17,8 @@ register_result "classical-hopfield-async-convergence" where
   sources := [
     { paper := Hopfield1982,
       theorem := "Energy monotonicity and convergence to stable states (Eq. (7))",
-      locator := "PNAS 79(8), 2554–2558 (1982); exact PDF page/line numbers not verified" }
+      locator := "PNAS 79(8), 2554–2558 (1982); exact equation numbers and PDF page/line locators \
+        not verified" }
   ]
   theorems := [
     Cslib.MachineLearning.Hopfield.Classical.energy_flip_sub,
@@ -45,8 +46,8 @@ register_result "goles-fogelman-pellegrin-period-two" where
   sources := [
     { paper := Goles1985,
       theorem := "Theorem 1 (period ≤ 2 for symmetric threshold networks)",
-      locator := "Discrete Applied Mathematics 12(3), 261–277 (1985); exact PDF page/line numbers \
-        not verified" }
+      locator := "Discrete Applied Mathematics 12(3), 261–277 (1985); exact theorem numbers and \
+        PDF page/line locators not verified" }
   ]
   theorems := [
     Cslib.MachineLearning.Hopfield.Classical.syncStep_eventually_period_two

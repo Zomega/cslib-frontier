@@ -117,78 +117,92 @@ end SignBit
 
 section LexDescent
 
-private theorem card_steps_lt_of_lex_descent {α : Type*} [Fintype α] [DecidableEq α]
-    (E : α → ℝ) (c : α → ℕ) (x : ℕ → α)
-    (hstep : ∀ t, x (t + 1) ≠ x t →
+private theorem card_filter_lt_of_lex_descent {α : Type*} [Fintype α]
+    (E : α → ℝ) (c : α → ℕ) (x : ℕ → α) (P : ℕ → Prop) [DecidablePred P]
+    (hle : ∀ t, E (x (t + 1)) < E (x t) ∨ (E (x (t + 1)) = E (x t) ∧ c (x t) ≤ c (x (t + 1))))
+    (hlt : ∀ t, P t →
       E (x (t + 1)) < E (x t) ∨ (E (x (t + 1)) = E (x t) ∧ c (x t) < c (x (t + 1))))
     (T : ℕ) :
-    ((Finset.range T).filter fun t => x (t + 1) ≠ x t).card < Fintype.card α := by
+    ((Finset.range T).filter P).card < Fintype.card α := by
+  classical
   let leR : α → α → Prop := fun a b => E a < E b ∨ (E a = E b ∧ c b ≤ c a)
   let ltR : α → α → Prop := fun a b => E a < E b ∨ (E a = E b ∧ c b < c a)
-  have hle_step (t : ℕ) : leR (x (t + 1)) (x t) := by
-    by_cases h : x (t + 1) = x t
-    · exact Or.inr ⟨h ▸ rfl, h ▸ le_rfl⟩
-    · rcases hstep t h with h1 | ⟨h1, h2⟩
-      · exact Or.inl h1
-      · exact Or.inr ⟨h1, h2.le⟩
   have hle_trans {a b d : α} (h1 : leR a b) (h2 : leR b d) : leR a d := by
     rcases h1 with h1 | ⟨h1, h1'⟩ <;> rcases h2 with h2 | ⟨h2, h2'⟩
     · exact Or.inl (h1.trans h2)
-    · exact Or.inl (h2 ▸ h1)
-    · exact Or.inl (h1 ▸ h2)
+    · exact Or.inl (lt_of_lt_of_eq h1 h2)
+    · exact Or.inl (lt_of_eq_of_lt h1 h2)
     · exact Or.inr ⟨h1.trans h2, h2'.trans h1'⟩
   have hle_of_le {s t : ℕ} (hst : s ≤ t) : leR (x t) (x s) := by
     induction hst with
     | refl => exact Or.inr ⟨rfl, le_rfl⟩
-    | step _ ih => exact hle_trans (hle_step _) ih
-  have hlt_of_flip {s t : ℕ} (hst : s < t) (hs : x (s + 1) ≠ x s) : ltR (x t) (x s) := by
-    rcases hle_of_le hst with h1 | ⟨h1, h1'⟩ <;> rcases hstep s hs with h2 | ⟨h2, h2'⟩
+    | step _ ih => exact hle_trans (hle _) ih
+  have hlt_of_P {s t : ℕ} (hst : s < t) (hs : P s) : ltR (x t) (x s) := by
+    rcases hle_of_le hst with h1 | ⟨h1, h1'⟩ <;> rcases hlt s hs with h2 | ⟨h2, h2'⟩
     · exact Or.inl (h1.trans h2)
-    · exact Or.inl (h2 ▸ h1)
-    · exact Or.inl (h1 ▸ h2)
+    · exact Or.inl (lt_of_lt_of_eq h1 h2)
+    · exact Or.inl (lt_of_eq_of_lt h1 h2)
     · exact Or.inr ⟨h1.trans h2, lt_of_lt_of_le h2' h1'⟩
   have hne_of_lt {a b : α} (h : ltR a b) : a ≠ b := by
     rintro rfl; rcases h with h | ⟨_, h⟩ <;> exact lt_irrefl _ h
-  let F := (Finset.range T).filter fun t => x (t + 1) ≠ x t
+  let F := (Finset.range T).filter P
   have hT_notMem : T ∉ F := by simp [F]
   have hinj : Set.InjOn x (insert T F : Finset ℕ) := by
     intro s hs t ht hEq
     simp only [Finset.coe_insert, Set.mem_insert_iff, Finset.mem_coe, F,
       Finset.mem_filter, Finset.mem_range] at hs ht
     rcases lt_trichotomy s t with hlt | rfl | hgt
-    · have hs' : x (s + 1) ≠ x s := by
+    · have hs' : P s := by
         rcases hs with rfl | ⟨_, h⟩
         · rcases ht with rfl | ⟨ht', _⟩ <;> omega
         · exact h
-      exact (hne_of_lt (hlt_of_flip hlt hs') hEq.symm).elim
+      exact (hne_of_lt (hlt_of_P hlt hs') hEq.symm).elim
     · rfl
-    · have ht' : x (t + 1) ≠ x t := by
+    · have ht' : P t := by
         rcases ht with rfl | ⟨_, h⟩
         · rcases hs with rfl | ⟨hs', _⟩ <;> omega
         · exact h
-      exact (hne_of_lt (hlt_of_flip hgt ht') hEq).elim
+      exact (hne_of_lt (hlt_of_P hgt ht') hEq).elim
   have hcard : (insert T F).card ≤ Fintype.card α := by
     rw [← Finset.card_image_of_injOn hinj]
     exact Finset.card_le_univ _
   rwa [Finset.card_insert_of_notMem hT_notMem] at hcard
+
+private theorem finite_of_lex_descent {α : Type*} [Finite α]
+    (E : α → ℝ) (c : α → ℕ) (x : ℕ → α) (P : ℕ → Prop)
+    (hle : ∀ t, E (x (t + 1)) < E (x t) ∨ (E (x (t + 1)) = E (x t) ∧ c (x t) ≤ c (x (t + 1))))
+    (hlt : ∀ t, P t →
+      E (x (t + 1)) < E (x t) ∨ (E (x (t + 1)) = E (x t) ∧ c (x t) < c (x (t + 1)))) :
+    {t : ℕ | P t}.Finite := by
+  classical
+  have : Fintype α := Fintype.ofFinite α
+  by_contra hinf
+  obtain ⟨S, hSsub, hScard⟩ := Set.Infinite.exists_subset_card_eq hinf (Fintype.card α)
+  let T := S.sup id + 1
+  have hSF : S ⊆ (Finset.range T).filter P := fun t ht =>
+    Finset.mem_filter.mpr
+      ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.le_sup (f := id) ht)), hSsub ht⟩
+  have hlt_card := card_filter_lt_of_lex_descent E c x P hle hlt T
+  have hle_card := Finset.card_le_card hSF
+  omega
+
+private theorem le_step_of_ne_descent {α : Type*} (E : α → ℝ) (c : α → ℕ) (x : ℕ → α)
+    (hstep : ∀ t, x (t + 1) ≠ x t →
+      E (x (t + 1)) < E (x t) ∨ (E (x (t + 1)) = E (x t) ∧ c (x t) < c (x (t + 1)))) (t : ℕ) :
+    E (x (t + 1)) < E (x t) ∨ (E (x (t + 1)) = E (x t) ∧ c (x t) ≤ c (x (t + 1))) := by
+  by_cases h : x (t + 1) = x t
+  · exact Or.inr ⟨h ▸ rfl, h ▸ le_rfl⟩
+  · rcases hstep t h with h1 | ⟨h1, h2⟩
+    · exact Or.inl h1
+    · exact Or.inr ⟨h1, h2.le⟩
 
 private theorem eventually_const_of_lex_descent {α : Type*} [Finite α]
     (E : α → ℝ) (c : α → ℕ) (x : ℕ → α)
     (hstep : ∀ t, x (t + 1) ≠ x t →
       E (x (t + 1)) < E (x t) ∨ (E (x (t + 1)) = E (x t) ∧ c (x t) < c (x (t + 1)))) :
     ∃ T₀ : ℕ, ∀ t ≥ T₀, x t = x T₀ := by
-  classical
-  have : Fintype α := Fintype.ofFinite α
-  have hfin : {t : ℕ | x (t + 1) ≠ x t}.Finite := by
-    by_contra hinf
-    obtain ⟨S, hSsub, hScard⟩ := Set.Infinite.exists_subset_card_eq hinf (Fintype.card α)
-    let T := S.sup id + 1
-    have hSF : S ⊆ (Finset.range T).filter fun t => x (t + 1) ≠ x t := fun t ht =>
-      Finset.mem_filter.mpr
-        ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.le_sup (f := id) ht)), hSsub ht⟩
-    have hlt := card_steps_lt_of_lex_descent E c x hstep T
-    have hle := Finset.card_le_card hSF
-    omega
+  have hfin := finite_of_lex_descent E c x (fun t => x (t + 1) ≠ x t)
+    (le_step_of_ne_descent E c x hstep) hstep
   let T₀ := hfin.toFinset.sup id + 1
   refine ⟨T₀, fun t ht => ?_⟩
   induction ht with
@@ -527,9 +541,12 @@ theorem asyncOrbit_flips_lt {J : Matrix ι ι ℝ} (hJ : J.IsSymm) (hdiag : ∀ 
         asyncOrbit (asyncStep J θ) sched σ₀ t).card < 2 ^ Fintype.card ι := by
   have hcard : Fintype.card (ι → Bool) = 2 ^ Fintype.card ι := by simp
   rw [← hcard]
-  exact card_steps_lt_of_lex_descent (energy J θ) countPos (asyncOrbit (asyncStep J θ) sched σ₀)
-    (fun t hflip => asyncStep_lex_descent hJ hdiag θ
-      (asyncOrbit (asyncStep J θ) sched σ₀ t) (sched t) hflip) T
+  have hstep : ∀ t, asyncOrbit (asyncStep J θ) sched σ₀ (t + 1) ≠
+      asyncOrbit (asyncStep J θ) sched σ₀ t → _ :=
+    fun t hflip => asyncStep_lex_descent hJ hdiag θ
+      (asyncOrbit (asyncStep J θ) sched σ₀ t) (sched t) hflip
+  exact card_filter_lt_of_lex_descent (energy J θ) countPos (asyncOrbit (asyncStep J θ) sched σ₀)
+    _ (le_step_of_ne_descent _ _ _ hstep) hstep T
 
 /-- **Finite-time convergence to a fixed point** ([Hopfield1982]): for symmetric `J` with
 `∀ i, 0 ≤ J i i`, any threshold vector `θ`, and any fair asynchronous schedule, the orbit reaches a
@@ -575,7 +592,10 @@ theorem asyncOrbitKeepTie_terminates {J : Matrix ι ι ℝ} (hJ : J.IsSymm) (hdi
   refine ⟨fun T => ?_, ?_⟩
   · have hcard : Fintype.card (ι → Bool) = 2 ^ Fintype.card ι := by simp
     rw [← hcard]
-    exact card_steps_lt_of_lex_descent (energy J θ) (fun _ => 0) _ hdesc T
+    exact card_filter_lt_of_lex_descent (energy J θ) (fun _ => 0)
+      (asyncOrbit (asyncStepKeepTie J θ) sched σ₀) _
+      (le_step_of_ne_descent (energy J θ) (fun _ => 0)
+        (asyncOrbit (asyncStepKeepTie J θ) sched σ₀) hdesc) hdesc T
   · obtain ⟨T₀, hconst⟩ := eventually_const_of_lex_descent (energy J θ) (fun _ => 0) _ hdesc
     refine ⟨T₀, fun i => ?_, hconst⟩
     obtain ⟨t, ht, hst⟩ := hfair i T₀
@@ -605,10 +625,11 @@ private theorem syncStep_pair_descent {J : Matrix ι ι ℝ} (hJ : J.IsSymm) (θ
     · congr 1
       simp_rw [Finset.mul_sum]
       rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-      have hji : J j i = J i j := by
-        simpa [Matrix.transpose_apply] using congrFun (congrFun hJ i) j
-      rw [hji]; ring
+      exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
+        have hji : J j i = J i j := by
+          simpa [Matrix.transpose_apply] using congrFun (congrFun hJ i) j
+        rw [hji]
+        ring
     · exact Finset.sum_congr rfl fun i _ => by ring
   have hdiff : L (p t) - L (p (t + 1)) =
       ∑ i : ι, (signVal (σ (t + 2) i) - signVal (σ t i)) *
@@ -616,30 +637,16 @@ private theorem syncStep_pair_descent {J : Matrix ι ι ℝ} (hJ : J.IsSymm) (θ
     dsimp only [p]
     rw [hL_symm (σ (t + 1)) (σ t)]
     dsimp only [L]
-    have hsub1 : -(∑ i : ι, signVal (σ t i) * localField J (σ (t + 1)) i) -
-        -(∑ i : ι, signVal (σ (t + 2) i) * localField J (σ (t + 1)) i) =
-        ∑ i : ι, (signVal (σ (t + 2) i) - signVal (σ t i)) * localField J (σ (t + 1)) i := by
-      rw [neg_sub_neg, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun i _ => by ring
-    have hsub2 : (∑ i : ι, θ i * (signVal (σ t i) + signVal (σ (t + 1) i))) -
-        (∑ i : ι, θ i * (signVal (σ (t + 2) i) + signVal (σ (t + 1) i))) =
-        ∑ i : ι, -(signVal (σ (t + 2) i) - signVal (σ t i)) * θ i := by
-      rw [← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun i _ => by ring
-    have hcomb : L (σ t, σ (t + 1)) - L (σ (t + 2), σ (t + 1)) =
-        (-(∑ i : ι, signVal (σ t i) * localField J (σ (t + 1)) i) -
-          -(∑ i : ι, signVal (σ (t + 2) i) * localField J (σ (t + 1)) i)) +
-        ((∑ i : ι, θ i * (signVal (σ t i) + signVal (σ (t + 1) i))) -
-          (∑ i : ι, θ i * (signVal (σ (t + 2) i) + signVal (σ (t + 1) i)))) := by
-      dsimp only [L]; ring
-    rw [hcomb, hsub1, hsub2, ← Finset.sum_add_distrib]
+    rw [show ∀ a b d e : ℝ, (-a + b) - (-d + e) = (d - a) + (b - e) by intros; ring,
+      ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun i _ => by ring
   have hterm_nn (i : ι) :
       0 ≤ (signVal (σ (t + 2) i) - signVal (σ t i)) * (localField J (σ (t + 1)) i - θ i) := by
     rw [sub_mul, hsucc (t + 1), syncStep_apply, updateAt_def, signVal_signBit_mul]
     linarith [signVal_mul_le_abs (σ t i) (localField J (σ (t + 1)) i - θ i)]
   have hsum_nn : 0 ≤ L (p t) - L (p (t + 1)) := by
-    rw [hdiff]; exact Finset.sum_nonneg fun i _ => hterm_nn i
+    rw [hdiff]
+    exact Finset.sum_nonneg fun i _ => hterm_nn i
   rcases hsum_nn.lt_or_eq with hpos | hzero
   · exact ⟨Or.inl (by linarith), fun _ => Or.inl (by linarith)⟩
   · have hLeq : L (p (t + 1)) = L (p t) := by linarith
@@ -656,7 +663,8 @@ private theorem syncStep_pair_descent {J : Matrix ι ι ℝ} (hJ : J.IsSymm) (θ
       have h0 := hall0 i
       rw [hi, h2t] at h0
       have hf0 : localField J (σ (t + 1)) i - θ i = 0 := by
-        simp only [signVal_true, signVal_false] at h0; linarith
+        simp only [signVal_true, signVal_false] at h0
+        linarith
       have : σ (t + 2) i = false := by
         rw [hsucc (t + 1), syncStep_apply, updateAt_def, signBit_def, hf0]
         simp
@@ -686,7 +694,6 @@ or a 2-cycle: `∃ T₀, ∀ t ≥ T₀, (syncStep J θ)^[t + 2] σ₀ = (syncSt
 theorem syncStep_eventually_period_two {J : Matrix ι ι ℝ} (hJ : J.IsSymm) (θ : ι → ℝ)
     (σ₀ : ι → Bool) :
     ∃ T₀ : ℕ, ∀ t ≥ T₀, (syncStep J θ)^[t + 2] σ₀ = (syncStep J θ)^[t] σ₀ := by
-  classical
   let σ : ℕ → (ι → Bool) := fun t => (syncStep J θ)^[t] σ₀
   let L : (ι → Bool) × (ι → Bool) → ℝ := fun p =>
     -∑ i : ι, signVal (p.1 i) * localField J p.2 i +
@@ -694,42 +701,8 @@ theorem syncStep_eventually_period_two {J : Matrix ι ι ℝ} (hJ : J.IsSymm) (�
   let c : (ι → Bool) × (ι → Bool) → ℕ := fun p => countPos p.1 + countPos p.2
   let p : ℕ → (ι → Bool) × (ι → Bool) := fun t => (σ (t + 1), σ t)
   have hpair := syncStep_pair_descent hJ θ σ₀
-  let leR : (ι → Bool) × (ι → Bool) → (ι → Bool) × (ι → Bool) → Prop :=
-    fun a b => L a < L b ∨ (L a = L b ∧ c b ≤ c a)
-  let ltR : (ι → Bool) × (ι → Bool) → (ι → Bool) × (ι → Bool) → Prop :=
-    fun a b => L a < L b ∨ (L a = L b ∧ c b < c a)
-  have hle_trans {a b d} (h1 : leR a b) (h2 : leR b d) : leR a d := by
-    rcases h1 with h1 | ⟨h1, h1'⟩ <;> rcases h2 with h2 | ⟨h2, h2'⟩
-    · exact Or.inl (h1.trans h2)
-    · exact Or.inl (lt_of_lt_of_eq h1 h2)
-    · exact Or.inl (lt_of_eq_of_lt h1 h2)
-    · exact Or.inr ⟨h1.trans h2, h2'.trans h1'⟩
-  have hle_of_le {s t : ℕ} (hst : s ≤ t) : leR (p t) (p s) := by
-    induction hst with
-    | refl => exact Or.inr ⟨rfl, le_rfl⟩
-    | step _ ih => exact hle_trans (hpair _).1 ih
-  have hlt_of_ne {s t : ℕ} (hst : s < t) (hs : σ (s + 2) ≠ σ s) : ltR (p t) (p s) := by
-    rcases hle_of_le hst with h1 | ⟨h1, h1'⟩ <;> rcases (hpair s).2 hs with h2 | ⟨h2, h2'⟩
-    · exact Or.inl (h1.trans h2)
-    · exact Or.inl (lt_of_lt_of_eq h1 h2)
-    · exact Or.inl (lt_of_eq_of_lt h1 h2)
-    · exact Or.inr ⟨h1.trans h2, lt_of_lt_of_le h2' h1'⟩
-  have hne_of_lt {a b} (h : ltR a b) : a ≠ b := by
-    rintro rfl; rcases h with h | ⟨_, h⟩ <;> exact lt_irrefl _ h
-  have hfin : {t : ℕ | σ (t + 2) ≠ σ t}.Finite := by
-    by_contra hinf
-    obtain ⟨S, hSsub, hScard⟩ :=
-      Set.Infinite.exists_subset_card_eq hinf (Fintype.card ((ι → Bool) × (ι → Bool)) + 1)
-    have hinj : Set.InjOn p S := by
-      intro s hs t ht hEq
-      rcases lt_trichotomy s t with hlt | rfl | hgt
-      · exact (hne_of_lt (hlt_of_ne hlt (hSsub hs)) hEq.symm).elim
-      · rfl
-      · exact (hne_of_lt (hlt_of_ne hgt (hSsub ht)) hEq).elim
-    have hle : S.card ≤ Fintype.card ((ι → Bool) × (ι → Bool)) := by
-      rw [← Finset.card_image_of_injOn hinj]
-      exact Finset.card_le_univ _
-    omega
+  have hfin := finite_of_lex_descent L c p (fun t => σ (t + 2) ≠ σ t)
+    (fun t => (hpair t).1) (fun t => (hpair t).2)
   refine ⟨hfin.toFinset.sup id + 1, fun t ht => ?_⟩
   by_contra hne
   have h1 : t ≤ hfin.toFinset.sup id := Finset.le_sup (f := id) (hfin.mem_toFinset.mpr hne)
