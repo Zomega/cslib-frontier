@@ -151,7 +151,9 @@ theorem integral_pow_four_gaussianReal : ∫ x, x ^ 4 ∂gaussianReal 0 1 = 3 :=
   have hG0 : Real.Gamma (1 / 2 : ℝ) ≠ 0 := (Real.Gamma_pos_of_pos (by norm_num)).ne'
   rw [show (2 : ℕ) + 1 / 2 = ((1 / 2 : ℝ) + 1) + 1 by norm_num,
     Real.Gamma_add_one (by norm_num), Real.Gamma_add_one (by norm_num)] at h
-  simpa using h.trans (by field_simp [hG0]; ring)
+  simpa using h.trans <| by
+    field_simp [hG0]
+    ring
 
 /-- The third absolute moment of the standard Gaussian is at most `2`: by Cauchy–Schwarz,
 `(E|z|³)² ≤ E[z²] E[z⁴] = 3`. (Its exact value is `2 √(2/π)`.) -/

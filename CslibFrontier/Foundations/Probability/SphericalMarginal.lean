@@ -37,11 +37,13 @@ The proof combines:
    (`measure_eq_of_moments_eq_Icc`).
 2. Exact even moments of `(1 - t^2)^{(d - 3) / 2}` via Mathlib's complex Beta integral
    (`sphericalMarginal_integral_pow_even`).
-3. Gaussian polar factorization (`stdGaussian_polar_factor` from
-   `CslibFrontier/Foundations/Probability/SphericalMeasure.lean`), Stein's recurrence
-   (`CslibFrontier/Foundations/Probability/Gaussian/Stein.lean`), and `stdGaussian_map_inner_unit`
-   (`CslibFrontier/Foundations/Probability/Gaussian/Multivariate.lean`) to match all moments of
-   `(sphereMeasure d).map (⟪·, e⟫)`.
+3. Gaussian polar factorization and radial even moments (`stdGaussian_polar_factor` and
+   `stdGaussian_integral_norm_pow_even` from
+   `CslibFrontier/Foundations/Probability/SphericalMeasure.lean`), 1D Gaussian even moments
+   (`gaussianReal_integral_pow_even` from
+   `CslibFrontier/Foundations/Probability/Gaussian/Moments.lean`), `stdGaussian_map_inner_unit`
+   (`CslibFrontier/Foundations/Probability/Gaussian/Multivariate.lean`), and an internal
+   directional polar-factorization step to match all moments of `(sphereMeasure d).map (⟪·, e⟫)`.
 
 ## Main definitions
 
@@ -61,11 +63,6 @@ The proof combines:
   `Cslib.ForMathlib.ProbabilityTheory.sphericalMarginal_integral_pow_odd`,
   `Cslib.ForMathlib.ProbabilityTheory.sphericalMarginal_integral_sq`: exact moments of
   `sphericalMarginal d` (in particular, variance `1 / d`).
-* `Cslib.ForMathlib.ProbabilityTheory.gaussianReal_integral_pow_even`,
-  `Cslib.ForMathlib.ProbabilityTheory.stdGaussian_integral_norm_pow_even`,
-  `Cslib.ForMathlib.ProbabilityTheory.stdGaussian_integral_inner_pow_even_factor`: exact even
-  moments of 1D standard Gaussians, multivariate Gaussian norms, and polar factorization of
-  directional even moments.
 * `Cslib.ForMathlib.ProbabilityTheory.sphereMeasure_map_inner`: for `d ≥ 2` and `‖e‖ = 1`,
   `(sphereMeasure d).map (fun x => ⟪x, e⟫) = sphericalMarginal d`.
 -/
