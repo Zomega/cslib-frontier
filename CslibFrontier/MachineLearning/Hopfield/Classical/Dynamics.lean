@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.BitString.Sign
+public import CslibFrontier.Foundations.Data.BitString.Sign.Rounding
 public import Mathlib.Dynamics.FixedPoints.Defs
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
 import Mathlib.Algebra.BigOperators.Fin
@@ -42,8 +42,6 @@ nonnegative-diagonal guard `0 ≤ J i i` is necessary for asynchronous convergen
 
 ## Main definitions
 
-* `Cslib.MachineLearning.Hopfield.Classical.signBit`: threshold map `x ↦ decide (x < 0)` with
-  `signVal (signBit x) = +1` for `0 ≤ x` and `-1` for `x < 0`.
 * `Cslib.MachineLearning.Hopfield.Classical.hebbianCoupling`,
   `Cslib.MachineLearning.Hopfield.Classical.hebbianZeroDiag`: with-diagonal and zero-diagonal
   Hebbian coupling matrices.
@@ -87,33 +85,23 @@ namespace Cslib.MachineLearning.Hopfield.Classical
 open Cslib.BitString
 open scoped BigOperators
 
-section SignBit
+section SignRoundHelpers
 
-/-- Threshold map from `ℝ` to `Bool` matching `Cslib.BitString.signVal` (`false ↦ +1`, `true ↦ -1`)
-with tie-breaking `0 ↦ false` (`+1`): returns `true` iff `x < 0`. -/
-def signBit (x : ℝ) : Bool :=
-  decide (x < 0)
-
-/-- Defining equation for `signBit`. -/
-theorem signBit_def (x : ℝ) : signBit x = decide (x < 0) := by
-  rw [signBit]
-
-/-- If `signVal b * x > 0`, then `signBit x = b`. -/
-theorem signBit_eq_of_mul_pos {b : Bool} {x : ℝ} (h : 0 < signVal b * x) :
-    signBit x = b := by
+private theorem signRound_eq_of_mul_pos {α : Type*} {g : α → ℝ} {x : α} {b : Bool}
+    (h : 0 < signVal b * g x) : signRound g x = b := by
   cases b
   · simp only [signVal_false, one_mul] at h
-    simp [signBit_def, not_lt.mpr h.le]
+    simp [signRound_apply, not_lt.mpr h.le]
   · simp only [signVal_true, neg_one_mul, neg_pos] at h
-    simp [signBit_def, h]
+    simp [signRound_apply, h]
 
-/-- `signVal (signBit x) * x = |x|` for every `x : ℝ`. -/
-theorem signVal_signBit_mul (x : ℝ) : signVal (signBit x) * x = |x| := by
-  by_cases hx : x < 0
-  · simp [signBit_def, hx, abs_of_neg hx]
-  · simp [signBit_def, hx, abs_of_nonneg (not_lt.mp hx)]
+private theorem signVal_signRound_mul {α : Type*} (g : α → ℝ) (x : α) :
+    signVal (signRound g x) * g x = |g x| := by
+  by_cases hx : g x < 0
+  · simp [signRound_apply, hx, abs_of_neg hx]
+  · simp [signRound_apply, hx, abs_of_nonneg (not_lt.mp hx)]
 
-end SignBit
+end SignRoundHelpers
 
 section LexDescent
 
@@ -292,7 +280,7 @@ theorem asyncOrbit_succ (step : (ι → Bool) → ι → (ι → Bool)) (sched :
   rw [asyncOrbit]
 
 /-- A schedule `sched : ℕ → ι` is fair if every neuron `i : ι` is visited infinitely often. -/
-def IsFairSchedule (sched : ℕ → ι) : Prop :=
+@[expose] def IsFairSchedule (sched : ℕ → ι) : Prop :=
   ∀ (i : ι) (T : ℕ), ∃ t ≥ T, sched t = i
 
 /-- For every nonempty finite `ι`, a fair schedule exists (round-robin). -/
@@ -332,23 +320,24 @@ theorem localField_def (J : Matrix ι ι ℝ) (σ : ι → Bool) (i : ι) :
     localField J σ i = ∑ j : ι, J i j * signVal (σ j) := by
   rw [localField]
 
-/-- Single-neuron threshold update value `T_i(σ) = signBit (h_i(σ) - θ_i)` (with `0 ↦ +1`). -/
+/-- Single-neuron threshold update value `T_i(σ) = signRound (fun k => h_k(σ) - θ_k) i`
+(with `0 ↦ +1`). -/
 def updateAt (J : Matrix ι ι ℝ) (θ : ι → ℝ) (σ : ι → Bool) (i : ι) : Bool :=
-  signBit (localField J σ i - θ i)
+  signRound (fun k => localField J σ k - θ k) i
 
 /-- Defining formula for `updateAt`. -/
 theorem updateAt_def (J : Matrix ι ι ℝ) (θ : ι → ℝ) (σ : ι → Bool) (i : ι) :
-    updateAt J θ σ i = signBit (localField J σ i - θ i) := by
+    updateAt J θ σ i = signRound (fun k => localField J σ k - θ k) i := by
   rw [updateAt]
 
-/-- Synchronous (parallel) Hopfield update `σ ↦ (i ↦ updateAt J θ σ i)`. -/
+/-- Synchronous (parallel) Hopfield update `σ ↦ signRound (fun k => localField J σ k - θ k)`. -/
 def syncStep (J : Matrix ι ι ℝ) (θ : ι → ℝ) (σ : ι → Bool) : ι → Bool :=
-  fun i => updateAt J θ σ i
+  signRound (fun k => localField J σ k - θ k)
 
 /-- Coordinate evaluation of `syncStep`. -/
 theorem syncStep_apply (J : Matrix ι ι ℝ) (θ : ι → ℝ) (σ : ι → Bool) (i : ι) :
     syncStep J θ σ i = updateAt J θ σ i := by
-  rw [syncStep]
+  rw [syncStep, updateAt]
 
 variable [DecidableEq ι]
 
@@ -481,7 +470,7 @@ theorem energy_asyncStep_lt_of_ne {J : Matrix ι ι ℝ} (hJ : J.IsSymm) (θ : �
     rcases hge.eq_or_lt with h0 | hpos
     · have hs : signVal (σ i) ≠ 0 := by cases σ i <;> simp
       exact hne (sub_eq_zero.mp ((mul_eq_zero.mp h0.symm).resolve_left hs))
-    · exact hb (signBit_eq_of_mul_pos hpos)
+    · exact hb (signRound_eq_of_mul_pos (g := fun k => localField J σ k - θ k) hpos)
   have hsub := energy_update_sub hJ θ σ i (updateAt J θ σ i)
   simp only [hb, ↓reduceIte] at hsub
   rw [asyncStep_def]
@@ -496,7 +485,7 @@ theorem energy_asyncStep_le {J : Matrix ι ι ℝ} (hJ : J.IsSymm) (θ : ι → 
   · simp [asyncStep_def, hb]
   · have hmul_le : signVal (σ i) * (localField J σ i - θ i) ≤ 0 := by
       by_contra hpos; push Not at hpos
-      exact hb (signBit_eq_of_mul_pos hpos)
+      exact hb (signRound_eq_of_mul_pos (g := fun k => localField J σ k - θ k) hpos)
     have hsub := energy_update_sub hJ θ σ i (updateAt J θ σ i)
     simp only [hb, ↓reduceIte] at hsub
     rw [asyncStep_def]
@@ -523,7 +512,7 @@ private theorem asyncStep_lex_descent {J : Matrix ι ι ℝ} (hJ : J.IsSymm)
   · rcases (energy_asyncStep_le hJ θ σ i (hdiag i)).lt_or_eq with hlt | heq
     · exact Or.inl hlt
     · refine Or.inr ⟨heq, ?_⟩
-      have hupd : updateAt J θ σ i = false := by simp [updateAt_def, signBit_def, h0]
+      have hupd : updateAt J θ σ i = false := by simp [updateAt_def, signRound_apply, h0]
       have hsi : σ i = true := by
         cases hs : σ i
         · exact (hflip (by simp [asyncStep_def, hupd, hs])).elim
@@ -642,7 +631,8 @@ private theorem syncStep_pair_descent {J : Matrix ι ι ℝ} (hJ : J.IsSymm) (θ
     exact Finset.sum_congr rfl fun i _ => by ring
   have hterm_nn (i : ι) :
       0 ≤ (signVal (σ (t + 2) i) - signVal (σ t i)) * (localField J (σ (t + 1)) i - θ i) := by
-    rw [sub_mul, hsucc (t + 1), syncStep_apply, updateAt_def, signVal_signBit_mul]
+    rw [sub_mul, hsucc (t + 1), syncStep_apply, updateAt_def,
+      signVal_signRound_mul (fun k => localField J (σ (t + 1)) k - θ k) i]
     linarith [signVal_mul_le_abs (σ t i) (localField J (σ (t + 1)) i - θ i)]
   have hsum_nn : 0 ≤ L (p t) - L (p (t + 1)) := by
     rw [hdiff]
@@ -666,7 +656,7 @@ private theorem syncStep_pair_descent {J : Matrix ι ι ℝ} (hJ : J.IsSymm) (θ
         simp only [signVal_true, signVal_false] at h0
         linarith
       have : σ (t + 2) i = false := by
-        rw [hsucc (t + 1), syncStep_apply, updateAt_def, signBit_def, hf0]
+        rw [hsucc (t + 1), syncStep_apply, updateAt_def, signRound_apply, hf0]
         simp
       simp [h2t] at this
     have hc_le : countPos (σ t) ≤ countPos (σ (t + 2)) := Finset.card_le_card hsub_pos
@@ -721,7 +711,7 @@ private example :
   intro J σ₀
   have hstep1 : syncStep J 0 σ₀ = fun _ => true := by
     ext i
-    rw [syncStep_apply, updateAt_def, localField_def, signBit_def]
+    rw [syncStep_apply, updateAt_def, signRound_apply, localField_def]
     fin_cases i <;> simp [J, σ₀, Fin.sum_univ_two]
   refine ⟨by ext i j; change J j i = J i j; simp [J, eq_comm], ?_, ?_⟩
   · intro h
@@ -729,7 +719,7 @@ private example :
     simp [σ₀] at h0
   · rw [hstep1]
     ext i
-    rw [syncStep_apply, updateAt_def, localField_def, signBit_def]
+    rw [syncStep_apply, updateAt_def, signRound_apply, localField_def]
     fin_cases i <;> simp [J, σ₀, Fin.sum_univ_two]
 
 /-- Nonnegative-diagonal sharpness witness: for the 1-neuron negative-diagonal matrix `J _ _ = -1`
@@ -740,7 +730,7 @@ private example :
   intro J
   refine ⟨by ext i j; rfl, fun σ h => ?_⟩
   have h0 := congrFun h 0
-  rw [asyncStep_def, Function.update_self, updateAt_def, localField_def, signBit_def] at h0
+  rw [asyncStep_def, Function.update_self, updateAt_def, signRound_apply, localField_def] at h0
   cases hs : σ 0
   · simp [J, hs] at h0
   · simp [J, hs] at h0; norm_num at h0
