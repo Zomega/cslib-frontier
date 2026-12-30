@@ -11,9 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Probability.SphericalMeasure
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
-import Mathlib.Analysis.SpecialFunctions.Gamma.Beta
 import Mathlib.Analysis.SpecialFunctions.Gamma.Basic
-import Mathlib.MeasureTheory.Integral.DominatedConvergence
+import Mathlib.MeasureTheory.Integral.Gamma
+import Mathlib.MeasureTheory.Integral.RieszMarkovKakutani.Real
+import Mathlib.Probability.Distributions.Beta
 import Mathlib.Topology.ContinuousMap.StoneWeierstrass
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -61,6 +62,11 @@ The proof combines:
   `Cslib.ForMathlib.ProbabilityTheory.sphericalMarginal_integral_pow_odd`,
   `Cslib.ForMathlib.ProbabilityTheory.sphericalMarginal_integral_sq`: exact moments of
   `sphericalMarginal d` (in particular, variance `1 / d`).
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianReal_integral_pow_even`,
+  `Cslib.ForMathlib.ProbabilityTheory.stdGaussian_integral_norm_pow_even`,
+  `Cslib.ForMathlib.ProbabilityTheory.stdGaussian_integral_inner_pow_even_factor`: exact even
+  moments of 1D standard Gaussians, multivariate Gaussian norms, and polar factorization of
+  directional even moments.
 * `Cslib.ForMathlib.ProbabilityTheory.sphereMeasure_map_inner`: for `d ≥ 2` and `‖e‖ = 1`,
   `(sphereMeasure d).map (fun x => ⟪x, e⟫) = sphericalMarginal d`.
 -/
@@ -134,10 +140,12 @@ private theorem integral_eq_of_moments_eq_Icc {μ ν : Measure ℝ}
     have := abs_sub_le (∫ t, g t ∂μ) (∫ t, p.eval t ∂ν) (∫ t, g t ∂ν)
     rwa [abs_sub_comm (∫ t, p.eval t ∂ν)] at this
   have hsum : (ε / K) * μ.real univ + (ε / K) * ν.real univ ≤ ε := by
+    have hleK : μ.real univ + ν.real univ ≤ K := by
+      dsimp [K]
+      linarith
     calc (ε / K) * μ.real univ + (ε / K) * ν.real univ
         = (ε / K) * (μ.real univ + ν.real univ) := by ring
-      _ ≤ (ε / K) * K :=
-          mul_le_mul_of_nonneg_left (by dsimp [K]; linarith) (div_nonneg hε.le hK.le)
+      _ ≤ (ε / K) * K := mul_le_mul_of_nonneg_left hleK (div_nonneg hε.le hK.le)
       _ = ε := div_mul_cancel₀ ε hK.ne'
   linarith [hbound μ hae_μ, hbound ν hae_ν]
 
@@ -146,93 +154,31 @@ theorem measure_eq_of_moments_eq_Icc {μ ν : Measure ℝ}
     [IsFiniteMeasure μ] [IsFiniteMeasure ν]
     (hμ : μ (Icc (-1 : ℝ) 1)ᶜ = 0) (hν : ν (Icc (-1 : ℝ) 1)ᶜ = 0)
     (hmom : ∀ n : ℕ, ∫ t, t ^ n ∂μ = ∫ t, t ^ n ∂ν) :
-    μ = ν := by
-  refine Measure.ext_of_Iic μ ν fun a => ?_
-  let φ : ℕ → ℝ → ℝ := fun n t => max 0 (min 1 (1 - ((n : ℝ) + 1) * (t - a)))
-  have hφ_cont (n : ℕ) : Continuous (φ n) := by
-    dsimp only [φ]
-    fun_prop
-  have hφ_bdd (n : ℕ) (t : ℝ) : ‖φ n t‖ ≤ 1 := by
-    rw [Real.norm_eq_abs, abs_of_nonneg (le_max_left _ _)]
-    exact max_le zero_le_one (min_le_left _ _)
-  have hφ_lim (t : ℝ) :
-      Tendsto (fun n => φ n t) atTop (𝓝 ((Iic a).indicator (fun _ => (1 : ℝ)) t)) := by
-    by_cases ht : t ≤ a
-    · rw [indicator_of_mem ht]
-      refine tendsto_const_nhds.congr fun n => ?_
-      dsimp only [φ]
-      have hge : 1 ≤ 1 - ((n : ℝ) + 1) * (t - a) := by nlinarith [Nat.cast_nonneg (α := ℝ) n]
-      rw [min_eq_left hge, max_eq_right zero_le_one]
-    · push Not at ht
-      rw [indicator_of_notMem (not_le.mpr ht)]
-      refine tendsto_const_nhds.congr' ?_
-      have hpos : 0 < t - a := sub_pos.mpr ht
-      filter_upwards [eventually_ge_atTop ⌈(t - a)⁻¹⌉₊] with n hn
-      dsimp only [φ]
-      have hn' : (t - a)⁻¹ ≤ (n : ℝ) + 1 := by
-        have : (t - a)⁻¹ ≤ (n : ℝ) := (Nat.le_ceil _).trans (Nat.cast_le.mpr hn)
-        linarith
-      have hmul : 1 ≤ ((n : ℝ) + 1) * (t - a) :=
-        (inv_mul_cancel₀ hpos.ne').symm.trans_le (mul_le_mul_of_nonneg_right hn' hpos.le)
-      exact (max_eq_left ((min_le_right _ _).trans (by linarith))).symm
-  have hlim (ρ : Measure ℝ) [IsFiniteMeasure ρ] :
-      Tendsto (fun n => ∫ t, φ n t ∂ρ) atTop (𝓝 (ρ (Iic a)).toReal) := by
-    have h := tendsto_integral_of_dominated_convergence (μ := ρ) (fun _ => (1 : ℝ))
-      (fun n => (hφ_cont n).aestronglyMeasurable) (integrable_const 1)
-      (fun n => Eventually.of_forall (hφ_bdd n)) (Eventually.of_forall hφ_lim)
-    simpa [integral_indicator measurableSet_Iic, measureReal_def] using h
-  have hμ_lim := hlim μ
-  rw [show (fun n => ∫ t, φ n t ∂μ) = fun n => ∫ t, φ n t ∂ν from
-    funext fun n => integral_eq_of_moments_eq_Icc hμ hν hmom (hφ_cont n)] at hμ_lim
-  exact (ENNReal.toReal_eq_toReal_iff' (measure_ne_top μ _) (measure_ne_top ν _)).mp
-    (tendsto_nhds_unique hμ_lim (hlim ν))
+    μ = ν :=
+  Measure.ext_of_integral_eq_on_compactlySupported fun f =>
+    integral_eq_of_moments_eq_Icc hμ hν hmom f.continuous
 
 /-! ### Beta integrals and the coordinate marginal measure -/
 
 private theorem lintegral_real_beta {u v : ℝ} (hu : 0 < u) (hv : 0 < v) :
     ∫⁻ x in Ioo (0 : ℝ) 1, ENNReal.ofReal (x ^ (u - 1) * (1 - x) ^ (v - 1)) =
       ENNReal.ofReal (Real.Gamma u * Real.Gamma v / Real.Gamma (u + v)) := by
-  have huc : 0 < (u : ℂ).re := by simpa using hu
-  have hvc : 0 < (v : ℂ).re := by simpa using hv
-  have hconv : IntervalIntegrable
-      (fun x : ℝ => (x : ℂ) ^ ((u : ℂ) - 1) * (1 - (x : ℂ)) ^ ((v : ℂ) - 1)) volume 0 1 :=
-    Complex.betaIntegral_convergent huc hvc
-  have hintC : IntegrableOn
-      (fun x : ℝ => (x : ℂ) ^ ((u : ℂ) - 1) * (1 - (x : ℂ)) ^ ((v : ℂ) - 1)) (Ioo 0 1) :=
-    ((intervalIntegrable_iff_integrableOn_Ioc_of_le zero_le_one).mp hconv).mono_set
-      Ioo_subset_Ioc_self
-  have hcoe (x : ℝ) (hx : x ∈ Ioo (0 : ℝ) 1) :
-      (x : ℂ) ^ ((u : ℂ) - 1) * (1 - (x : ℂ)) ^ ((v : ℂ) - 1) =
-        ((x ^ (u - 1) * (1 - x) ^ (v - 1) : ℝ) : ℂ) := by
-    rw [Complex.ofReal_mul, Complex.ofReal_cpow hx.1.le,
-      Complex.ofReal_cpow (sub_nonneg.mpr hx.2.le)]
-    push_cast
-    rfl
-  have hintR : IntegrableOn (fun x : ℝ => x ^ (u - 1) * (1 - x) ^ (v - 1)) (Ioo 0 1) :=
-    (Complex.reCLM.integrable_comp hintC).congr <| by
-      rw [Filter.EventuallyEq, ae_restrict_iff' measurableSet_Ioo]
-      exact ae_of_all _ fun x hx => by simp only [Complex.reCLM_apply, hcoe x hx, Complex.ofReal_re]
-  have hval : ∫ x in Ioo (0 : ℝ) 1, x ^ (u - 1) * (1 - x) ^ (v - 1) =
-      Real.Gamma u * Real.Gamma v / Real.Gamma (u + v) := by
-    have hbeta := Complex.betaIntegral_eq_Gamma_mul_div (u : ℂ) (v : ℂ) huc hvc
-    rw [Complex.betaIntegral, intervalIntegral.integral_of_le zero_le_one,
-      integral_Ioc_eq_integral_Ioo] at hbeta
-    have hre := congrArg Complex.re hbeta
-    have hlhs : (∫ x in Ioo (0 : ℝ) 1,
-        (x : ℂ) ^ ((u : ℂ) - 1) * (1 - (x : ℂ)) ^ ((v : ℂ) - 1)).re =
-        ∫ x in Ioo (0 : ℝ) 1, x ^ (u - 1) * (1 - x) ^ (v - 1) := by
-      rw [← Complex.reCLM_apply, ← Complex.reCLM.integral_comp_comm hintC]
-      exact setIntegral_congr_fun measurableSet_Ioo fun x hx => by simp [hcoe x hx]
-    have hrhs : (Complex.Gamma (u : ℂ) * Complex.Gamma (v : ℂ) /
-        Complex.Gamma ((u : ℂ) + (v : ℂ))).re =
-        Real.Gamma u * Real.Gamma v / Real.Gamma (u + v) := by
-      rw [← Complex.ofReal_add, Complex.Gamma_ofReal, Complex.Gamma_ofReal, Complex.Gamma_ofReal,
-        ← Complex.ofReal_mul, ← Complex.ofReal_div, Complex.ofReal_re]
-    linarith
-  rw [← hval, ofReal_integral_eq_lintegral_ofReal hintR]
-  rw [EventuallyLE, ae_restrict_iff' measurableSet_Ioo]
-  exact ae_of_all _ fun x hx =>
-    mul_nonneg (Real.rpow_nonneg hx.1.le _) (Real.rpow_nonneg (sub_nonneg.mpr hx.2.le) _)
+  have hb_pos : 0 < ProbabilityTheory.beta u v := ProbabilityTheory.beta_pos hu hv
+  have h1 := ProbabilityTheory.lintegral_betaPDF_eq_one hu hv
+  rw [ProbabilityTheory.lintegral_betaPDF] at h1
+  have hfactor :
+      ∫⁻ x in Ioo (0 : ℝ) 1,
+        ENNReal.ofReal (1 / ProbabilityTheory.beta u v * x ^ (u - 1) * (1 - x) ^ (v - 1)) =
+      ENNReal.ofReal (1 / ProbabilityTheory.beta u v) *
+        ∫⁻ x in Ioo (0 : ℝ) 1, ENNReal.ofReal (x ^ (u - 1) * (1 - x) ^ (v - 1)) := by
+    rw [← lintegral_const_mul _ (by fun_prop)]
+    refine setLIntegral_congr_fun measurableSet_Ioo fun x _ => ?_
+    rw [← ENNReal.ofReal_mul (one_div_nonneg.mpr hb_pos.le), mul_assoc]
+  rw [hfactor] at h1
+  have hmul := congrArg (ENNReal.ofReal (ProbabilityTheory.beta u v) * ·) h1
+  rw [mul_one, ← mul_assoc, ← ENNReal.ofReal_mul hb_pos.le,
+    mul_one_div_cancel hb_pos.ne', ENNReal.ofReal_one, one_mul] at hmul
+  rw [hmul, ProbabilityTheory.beta]
 
 private theorem lintegral_even_pow_mul_one_sub_sq_rpow {a : ℝ} (ha : 0 < a) (m : ℕ) :
     ∫⁻ t in Ioo (-1 : ℝ) 1, ENNReal.ofReal (t ^ (2 * m) * (1 - t ^ 2) ^ (a - 1)) =
@@ -252,24 +198,32 @@ private theorem lintegral_even_pow_mul_one_sub_sq_rpow {a : ℝ} (ha : 0 < a) (m
         exact ⟨√x, ⟨Real.sqrt_pos.mpr hx0,
           (Real.sqrt_lt_sqrt hx0.le hx1).trans_eq Real.sqrt_one⟩, Real.sq_sqrt hx0.le⟩
     conv_rhs => rw [← himg]
+    have hg_meas : Measurable g := by
+      dsimp only [g]
+      fun_prop
     rw [lintegral_image_eq_lintegral_abs_deriv_mul measurableSet_Ioo
       (f' := fun t => 2 * t)
       (fun t _ => (hasDerivAt_pow 2 t).hasDerivWithinAt.congr_deriv (by ring))
       (fun t₁ ht₁ t₂ ht₂ heq => by nlinarith [ht₁.1, ht₂.1]),
-      ← lintegral_const_mul _ (by dsimp only [g]; fun_prop)]
+      ← lintegral_const_mul _ hg_meas]
     refine setLIntegral_congr_fun measurableSet_Ioo fun t ht => ?_
     have ht0 : 0 < t := ht.1
     rw [abs_of_pos (by linarith : 0 < 2 * t), show (2 : ℝ≥0∞) = ENNReal.ofReal 2 by norm_num]
     dsimp only [g]
     rw [← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_mul (by linarith)]
     congr 1
+    have hmul_exp : ((2 : ℕ) : ℝ) * ((m : ℝ) + 1 / 2 - 1) = 2 * (m : ℝ) - 1 := by
+      push_cast
+      ring
+    have hadd_exp : (1 : ℝ) + (2 * (m : ℝ) - 1) = ((2 * m : ℕ) : ℝ) := by
+      push_cast
+      ring
     have hrpow : t * (t ^ 2) ^ ((m : ℝ) + 1 / 2 - 1) = t ^ (2 * m) := by
-      rw [← Real.rpow_natCast t 2, ← Real.rpow_mul ht0.le,
-        show ((2 : ℕ) : ℝ) * ((m : ℝ) + 1 / 2 - 1) = 2 * (m : ℝ) - 1 by push_cast; ring]
-      conv_lhs => arg 1; rw [← Real.rpow_one t]
-      rw [← Real.rpow_add ht0,
-        show (1 : ℝ) + (2 * (m : ℝ) - 1) = ((2 * m : ℕ) : ℝ) by push_cast; ring,
-        Real.rpow_natCast]
+      rw [← Real.rpow_natCast t 2, ← Real.rpow_mul ht0.le, hmul_exp]
+      conv_lhs =>
+        arg 1
+        rw [← Real.rpow_one t]
+      rw [← Real.rpow_add ht0, hadd_exp, Real.rpow_natCast]
     calc 2 * (t ^ (2 * m) * (1 - t ^ 2) ^ (a - 1))
         = 2 * ((t * (t ^ 2) ^ ((m : ℝ) + 1 / 2 - 1)) * (1 - t ^ 2) ^ (a - 1)) := by rw [hrpow]
       _ = 2 * t * ((t ^ 2) ^ ((m : ℝ) + 1 / 2 - 1) * (1 - t ^ 2) ^ (a - 1)) := by ring
@@ -386,8 +340,10 @@ theorem sphericalMarginal_isProbabilityMeasure {d : ℕ} (hd : 2 ≤ d) :
     · simp [sphericalMarginalDensity_def, indicator_of_notMem ht]
   rw [hind, lintegral_indicator measurableSet_Ioo, lintegral_const_mul _ (by fun_prop)]
   have h := lintegral_even_pow_mul_one_sub_sq_rpow (a := ((d : ℝ) - 1) / 2) (by linarith) 0
-  rw [show ((d : ℝ) - 1) / 2 - 1 = ((d : ℝ) - 3) / 2 by ring,
-    show ((0 : ℕ) : ℝ) + 1 / 2 + ((d : ℝ) - 1) / 2 = (d : ℝ) / 2 by push_cast; ring] at h
+  have hsum0 : ((0 : ℕ) : ℝ) + 1 / 2 + ((d : ℝ) - 1) / 2 = (d : ℝ) / 2 := by
+    push_cast
+    ring
+  rw [show ((d : ℝ) - 1) / 2 - 1 = ((d : ℝ) - 3) / 2 by ring, hsum0] at h
   simp only [mul_zero, pow_zero, one_mul, Nat.cast_zero, zero_add, Real.Gamma_one_half_eq] at h
   rw [h, ← ENNReal.ofReal_mul (inv_nonneg.mpr hZ.le), ← sphericalMarginalNorm_def,
     inv_mul_cancel₀ hZ.ne', ENNReal.ofReal_one]
@@ -432,9 +388,11 @@ theorem sphericalMarginal_integral_pow_even {d : ℕ} (hd : 2 ≤ d) (m : ℕ) :
   have hnn : 0 ≤ᵐ[volume.restrict (Ioo (-1 : ℝ) 1)]
       fun t : ℝ => t ^ (2 * m) * (1 - t ^ 2) ^ (((d : ℝ) - 3) / 2) := by
     rw [EventuallyLE, ae_restrict_iff' measurableSet_Ioo]
-    exact ae_of_all _ fun t ht =>
-      mul_nonneg (by rw [pow_mul]; exact pow_nonneg (sq_nonneg t) m)
-        (Real.rpow_nonneg (by nlinarith [ht.1, ht.2]) _)
+    exact ae_of_all _ fun t ht => by
+      have hpow_nn : 0 ≤ t ^ (2 * m) := by
+        rw [pow_mul]
+        exact pow_nonneg (sq_nonneg t) m
+      exact mul_nonneg hpow_nn (Real.rpow_nonneg (by nlinarith [ht.1, ht.2]) _)
   rw [integral_eq_lintegral_of_nonneg_ae hnn hmeas.aestronglyMeasurable]
   have h := lintegral_even_pow_mul_one_sub_sq_rpow (a := ((d : ℝ) - 1) / 2) (by linarith) m
   rw [show ((d : ℝ) - 1) / 2 - 1 = ((d : ℝ) - 3) / 2 by ring,
@@ -497,7 +455,9 @@ theorem sphericalMarginal_integral_sq {d : ℕ} (hd : 2 ≤ d) :
 
 /-! ### Exact coordinate marginal pushforward of `sphereMeasure d` -/
 
-private theorem gaussianReal_integral_pow_even (m : ℕ) :
+/-- Exact even moments of the standard real Gaussian `N(0, 1)`:
+`∫ t, t ^ (2 * m) ∂(gaussianReal 0 1) = 2 ^ m * Γ(m + 1 / 2) / Γ(1 / 2)`. -/
+theorem gaussianReal_integral_pow_even (m : ℕ) :
     ∫ t : ℝ, t ^ (2 * m) ∂(gaussianReal 0 1) =
       (2 : ℝ) ^ m * Real.Gamma ((m : ℝ) + 1 / 2) / Real.Gamma (1 / 2) := by
   have hG0 : Real.Gamma (1 / 2 : ℝ) ≠ 0 := (Real.Gamma_pos_of_pos (by norm_num)).ne'
@@ -518,8 +478,10 @@ private theorem gaussianReal_integral_pow_even (m : ℕ) :
     rw [hpow, show 2 * m + 1 - 1 = 2 * m by omega] at hstein
     rw [hstein, ih]
     have hpos : (m : ℝ) + 1 / 2 ≠ 0 := by positivity
-    rw [show ((m + 1 : ℕ) : ℝ) + 1 / 2 = ((m : ℝ) + 1 / 2) + 1 by push_cast; ring,
-      Real.Gamma_add_one hpos]
+    have hsucc : ((m + 1 : ℕ) : ℝ) + 1 / 2 = ((m : ℝ) + 1 / 2) + 1 := by
+      push_cast
+      ring
+    rw [hsucc, Real.Gamma_add_one hpos]
     push_cast
     rw [pow_succ]
     field_simp [hG0]
@@ -527,66 +489,41 @@ private theorem gaussianReal_integral_pow_even (m : ℕ) :
 private theorem lintegral_pow_mul_exp_neg_sq_div_two_Ioi (k : ℕ) :
     ∫⁻ r in Ioi (0 : ℝ), ENNReal.ofReal (r ^ k * Real.exp (-r ^ 2 / 2)) =
       ENNReal.ofReal ((2 : ℝ) ^ (((k : ℝ) - 1) / 2) * Real.Gamma (((k : ℝ) + 1) / 2)) := by
-  have hs : (0 : ℝ) < ((k : ℝ) + 1) / 2 := by positivity
-  have himg : (fun r : ℝ => r ^ 2 / 2) '' Ioi (0 : ℝ) = Ioi (0 : ℝ) := by
-    ext u
-    constructor
-    · rintro ⟨r, hr, rfl⟩
-      exact div_pos (sq_pos_of_pos hr) two_pos
-    · intro hu
-      have hu0 : 0 < u := hu
-      refine ⟨√(2 * u), Real.sqrt_pos.mpr (by linarith), ?_⟩
-      dsimp only
-      rw [Real.sq_sqrt (by linarith)]
+  have hk : (-1 : ℝ) < (k : ℝ) := by linarith [Nat.cast_nonneg (α := ℝ) k]
+  have hval := integral_rpow_mul_exp_neg_mul_rpow (p := 2) (q := (k : ℝ)) (b := 1 / 2)
+    two_pos hk (by norm_num)
+  have hcongr :
+      (fun r : ℝ => r ^ k * Real.exp (-r ^ 2 / 2)) =ᵐ[volume.restrict (Ioi (0 : ℝ))]
+        fun r : ℝ => r ^ (k : ℝ) * Real.exp (-(1 / 2 : ℝ) * r ^ (2 : ℝ)) := by
+    rw [Filter.EventuallyEq, ae_restrict_iff' measurableSet_Ioi]
+    exact ae_of_all _ fun r _ => by
+      rw [Real.rpow_natCast, Real.rpow_two]
+      congr 2
       ring
-  have hgamma : ∫⁻ u in Ioi (0 : ℝ), ENNReal.ofReal (u ^ (((k : ℝ) + 1) / 2 - 1) * Real.exp (-u)) =
-      ENNReal.ofReal (Real.Gamma (((k : ℝ) + 1) / 2)) := by
-    rw [Real.Gamma_eq_integral hs]
-    have hint : IntegrableOn (fun u : ℝ => Real.exp (-u) * u ^ (((k : ℝ) + 1) / 2 - 1)) (Ioi 0) :=
-      Real.GammaIntegral_convergent hs
-    rw [ofReal_integral_eq_lintegral_ofReal hint]
-    · refine setLIntegral_congr_fun measurableSet_Ioi fun u _ => ?_
-      rw [mul_comm]
-    · rw [EventuallyLE, ae_restrict_iff' measurableSet_Ioi]
-      exact ae_of_all _ fun u hu =>
-        mul_nonneg (Real.exp_pos _).le (Real.rpow_nonneg (le_of_lt hu) _)
-  rw [← himg] at hgamma
-  rw [lintegral_image_eq_lintegral_abs_deriv_mul measurableSet_Ioi
-    (f' := fun r => r)
-    (fun r _ => (((hasDerivAt_pow 2 r).div_const 2).hasDerivWithinAt).congr_deriv (by ring))
-    (fun r₁ hr₁ r₂ hr₂ heq => by nlinarith [hr₁.out, hr₂.out])] at hgamma
-  have hmul : ENNReal.ofReal ((2 : ℝ) ^ (((k : ℝ) - 1) / 2)) *
-      ∫⁻ r in Ioi (0 : ℝ), ENNReal.ofReal |r| *
-        ENNReal.ofReal ((r ^ 2 / 2) ^ (((k : ℝ) + 1) / 2 - 1) * Real.exp (-(r ^ 2 / 2))) =
-      ENNReal.ofReal ((2 : ℝ) ^ (((k : ℝ) - 1) / 2) * Real.Gamma (((k : ℝ) + 1) / 2)) := by
-    rw [hgamma, ← ENNReal.ofReal_mul (Real.rpow_nonneg (by norm_num) _)]
-  rw [← lintegral_const_mul _ (by fun_prop)] at hmul
-  rw [← hmul]
-  refine setLIntegral_congr_fun measurableSet_Ioi fun r hr => ?_
-  have hr0 : 0 < r := hr
-  rw [abs_of_pos hr0, ← ENNReal.ofReal_mul hr0.le,
-    ← ENNReal.ofReal_mul (Real.rpow_nonneg (by norm_num) _)]
+  have hpos :
+      0 < (1 / 2 : ℝ) ^ (-((k : ℝ) + 1) / 2) * (1 / 2) * Real.Gamma (((k : ℝ) + 1) / 2) :=
+    mul_pos (mul_pos (Real.rpow_pos_of_pos (by norm_num) _) (by norm_num))
+      (Real.Gamma_pos_of_pos (by positivity))
+  have hint : IntegrableOn (fun r : ℝ => r ^ k * Real.exp (-r ^ 2 / 2)) (Ioi 0) := by
+    by_contra hni
+    have h0 : ∫ r in Ioi (0 : ℝ), r ^ k * Real.exp (-r ^ 2 / 2) = 0 := integral_undef hni
+    rw [integral_congr_ae hcongr, hval] at h0
+    exact hpos.ne' h0
+  have hnn : 0 ≤ᵐ[volume.restrict (Ioi (0 : ℝ))] fun r : ℝ => r ^ k * Real.exp (-r ^ 2 / 2) := by
+    rw [EventuallyLE, ae_restrict_iff' measurableSet_Ioi]
+    exact ae_of_all _ fun r hr => mul_nonneg (pow_nonneg hr.out.le k) (Real.exp_pos _).le
+  rw [← ofReal_integral_eq_lintegral_ofReal hint hnn, integral_congr_ae hcongr, hval]
   congr 1
-  have hpow : (2 : ℝ) ^ (((k : ℝ) - 1) / 2) * (r * (r ^ 2 / 2) ^ (((k : ℝ) + 1) / 2 - 1)) =
-      r ^ k := by
-    rw [show ((k : ℝ) + 1) / 2 - 1 = ((k : ℝ) - 1) / 2 by ring,
-      Real.div_rpow (sq_nonneg r) (by norm_num : (0 : ℝ) ≤ 2),
-      ← Real.rpow_natCast r 2, ← Real.rpow_mul hr0.le,
-      show ((2 : ℕ) : ℝ) * (((k : ℝ) - 1) / 2) = (k : ℝ) - 1 by push_cast; ring]
-    have h2 : (2 : ℝ) ^ (((k : ℝ) - 1) / 2) ≠ 0 := (Real.rpow_pos_of_pos two_pos _).ne'
-    have hr1 : r * r ^ ((k : ℝ) - 1) = r ^ k := by
-      conv_lhs => arg 1; rw [← Real.rpow_one r]
-      rw [← Real.rpow_add hr0, show (1 : ℝ) + ((k : ℝ) - 1) = (k : ℝ) by ring, Real.rpow_natCast]
-    field_simp [h2]
-    exact hr1
-  rw [show -r ^ 2 / 2 = -(r ^ 2 / 2) by ring]
-  calc r ^ k * Real.exp (-(r ^ 2 / 2))
-      = ((2 : ℝ) ^ (((k : ℝ) - 1) / 2) * (r * (r ^ 2 / 2) ^ (((k : ℝ) + 1) / 2 - 1))) *
-          Real.exp (-(r ^ 2 / 2)) := by rw [hpow]
-    _ = (2 : ℝ) ^ (((k : ℝ) - 1) / 2) *
-          (r * ((r ^ 2 / 2) ^ (((k : ℝ) + 1) / 2 - 1) * Real.exp (-(r ^ 2 / 2)))) := by ring
+  rw [show (1 / 2 : ℝ) = (2 : ℝ)⁻¹ by norm_num, Real.inv_rpow (by norm_num : (0 : ℝ) ≤ 2),
+    ← Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2),
+    show -(-((k : ℝ) + 1) / 2) = ((k : ℝ) + 1) / 2 by ring,
+    show (2 : ℝ)⁻¹ = (2 : ℝ) ^ (-1 : ℝ) by norm_num,
+    ← Real.rpow_add two_pos,
+    show ((k : ℝ) + 1) / 2 + (-1 : ℝ) = ((k : ℝ) - 1) / 2 by ring]
 
-private theorem stdGaussian_integral_norm_pow_even {d : ℕ} (hd : 1 ≤ d) (m : ℕ) :
+/-- Exact even radial moments of the standard Gaussian in `EuclideanSpace ℝ (Fin d)` (`d ≥ 1`):
+`∫ g, ‖g‖ ^ (2 * m) ∂stdGaussian = 2 ^ m * Γ(m + d / 2) / Γ(d / 2)`. -/
+theorem stdGaussian_integral_norm_pow_even {d : ℕ} (hd : 1 ≤ d) (m : ℕ) :
     ∫ g : EuclideanSpace ℝ (Fin d), ‖g‖ ^ (2 * m) ∂(stdGaussian _) =
       (2 : ℝ) ^ m * Real.Gamma ((m : ℝ) + (d : ℝ) / 2) / Real.Gamma ((d : ℝ) / 2) := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : d ≠ 0)
@@ -629,16 +566,24 @@ private theorem stdGaussian_integral_norm_pow_even {d : ℕ} (hd : 1 ≤ d) (m :
     hlint m, ENNReal.toReal_mul, ENNReal.toReal_ofReal (hval_pos m).le, hc_toReal]
   have hpow : (2 : ℝ) ^ (((k : ℝ) - 1) / 2) ≠ 0 := (Real.rpow_pos_of_pos two_pos _).ne'
   have hG0 : Real.Gamma (((k : ℝ) + 1) / 2) ≠ 0 := (Real.Gamma_pos_of_pos (by positivity)).ne'
+  have hexp_split : (((k + 2 * m : ℕ) : ℝ) - 1) / 2 = (m : ℝ) + ((k : ℝ) - 1) / 2 := by
+    push_cast
+    ring
   have h2m : (2 : ℝ) ^ ((((k + 2 * m : ℕ) : ℝ) - 1) / 2) =
       (2 : ℝ) ^ m * (2 : ℝ) ^ (((k : ℝ) - 1) / 2) := by
-    rw [show (((k + 2 * m : ℕ) : ℝ) - 1) / 2 = (m : ℝ) + ((k : ℝ) - 1) / 2 by push_cast; ring,
-      Real.rpow_add two_pos, Real.rpow_natCast]
-  rw [h2m, show (((k + 2 * m : ℕ) : ℝ) + 1) / 2 = (m : ℝ) + ((k + 1 : ℕ) : ℝ) / 2 by
-      push_cast; ring,
-    show ((k : ℝ) + 1) / 2 = ((k + 1 : ℕ) : ℝ) / 2 by push_cast; ring]
+    rw [hexp_split, Real.rpow_add two_pos, Real.rpow_natCast]
+  have harg1 : (((k + 2 * m : ℕ) : ℝ) + 1) / 2 = (m : ℝ) + ((k + 1 : ℕ) : ℝ) / 2 := by
+    push_cast
+    ring
+  have harg2 : ((k : ℝ) + 1) / 2 = ((k + 1 : ℕ) : ℝ) / 2 := by
+    push_cast
+    ring
+  rw [h2m, harg1, harg2]
   field_simp [hpow, hG0]
 
-private theorem stdGaussian_integral_inner_pow_even_factor {d : ℕ} (hd : 1 ≤ d) (m : ℕ)
+/-- Polar factorization of even directional moments under `stdGaussian` (`d ≥ 1`):
+`∫ g, ⟪g, e⟫ ^ (2 * m) = (∫ g, ‖g‖ ^ (2 * m)) * (∫ u, ⟪u, e⟫ ^ (2 * m) ∂sphereMeasure d)`. -/
+theorem stdGaussian_integral_inner_pow_even_factor {d : ℕ} (hd : 1 ≤ d) (m : ℕ)
     (e : EuclideanSpace ℝ (Fin d)) :
     ∫ g : EuclideanSpace ℝ (Fin d), ⟪g, e⟫ ^ (2 * m) ∂(stdGaussian _) =
       (∫ g : EuclideanSpace ℝ (Fin d), ‖g‖ ^ (2 * m) ∂(stdGaussian _)) *
