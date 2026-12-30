@@ -87,7 +87,10 @@ open scoped BigOperators
 
 section LexDescent
 
-private theorem card_filter_lt_of_lex_descent {α : Type*} [Fintype α]
+/-- Lexicographic descent flip bound on any finite state space: if `t ↦ (E (x t), -c (x t))`
+never increases and decreases strictly whenever `P t` holds, then `P` holds strictly fewer than
+`Fintype.card α` times before any `T`. -/
+theorem card_filter_lt_of_lex_descent {α : Type*} [Fintype α]
     (E : α → ℝ) (c : α → ℕ) (x : ℕ → α) (P : ℕ → Prop) [DecidablePred P]
     (hle : ∀ t, E (x (t + 1)) < E (x t) ∨ (E (x (t + 1)) = E (x t) ∧ c (x t) ≤ c (x (t + 1))))
     (hlt : ∀ t, P t →
@@ -156,7 +159,8 @@ private theorem finite_of_lex_descent {α : Type*} [Finite α]
   have hle_card := Finset.card_le_card hSF
   omega
 
-private theorem le_step_of_ne_descent {α : Type*} (E : α → ℝ) (c : α → ℕ) (x : ℕ → α)
+/-- Converting strict lexicographic descent on state changes into weak descent at every step. -/
+theorem le_step_of_ne_descent {α : Type*} (E : α → ℝ) (c : α → ℕ) (x : ℕ → α)
     (hstep : ∀ t, x (t + 1) ≠ x t →
       E (x (t + 1)) < E (x t) ∨ (E (x (t + 1)) = E (x t) ∧ c (x t) < c (x (t + 1)))) (t : ℕ) :
     E (x (t + 1)) < E (x t) ∨ (E (x (t + 1)) = E (x t) ∧ c (x t) ≤ c (x (t + 1))) := by
@@ -166,7 +170,9 @@ private theorem le_step_of_ne_descent {α : Type*} (E : α → ℝ) (c : α → 
     · exact Or.inl h1
     · exact Or.inr ⟨h1, h2.le⟩
 
-private theorem eventually_const_of_lex_descent {α : Type*} [Finite α]
+/-- Lexicographic descent termination on any finite state space: if every state change strictly
+decreases `(E (x t), -c (x t))`, then `x` is eventually constant. -/
+theorem eventually_const_of_lex_descent {α : Type*} [Finite α]
     (E : α → ℝ) (c : α → ℕ) (x : ℕ → α)
     (hstep : ∀ t, x (t + 1) ≠ x t →
       E (x (t + 1)) < E (x t) ∨ (E (x (t + 1)) = E (x t) ∧ c (x t) < c (x (t + 1)))) :
