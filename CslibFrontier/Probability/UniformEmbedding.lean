@@ -16,15 +16,9 @@ import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Logic.Embedding.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Uniform random embeddings, collision distance, and random-permutation kernels
@@ -243,7 +237,8 @@ theorem prob_uniformOfFintype_embedding_forall_mem_le {T α : Type*}
       _ = (#Q).descFactorial (Fintype.card T) := by rw [Fintype.card_embedding_eq, Fintype.card_coe]
   change ((PMF.uniformOfFintype (T ↪ α)).toOuterMeasure E).toReal ≤ _
   rw [toOuterMeasure_uniformOfFintype_toReal, Fintype.card_embedding_eq, div_pow,
-    div_le_div_iff₀ (Nat.cast_pos.mpr (Nat.descFactorial_pos.2 hT)) (by positivity)]
+    div_le_div_iff₀ (Nat.cast_pos.mpr (Nat.descFactorial_pos.2 hT))
+      (pow_pos (Nat.cast_pos.mpr Fintype.card_pos) _)]
   exact_mod_cast (Nat.mul_le_mul_right _ hcard_good).trans
     (Nat.descFactorial_mul_pow_le (card_le_univ Q) (Fintype.card T))
 
@@ -253,11 +248,13 @@ lands in `∏ᵢ Q i` with probability at most `2 * ∏ᵢ (#(Q i) / |α|)`. -/
 theorem prob_uniformOfFintype_embedding_forall_mem_perKey_le {T α : Type*}
     [Fintype T] [Fintype α] [Nonempty α]
     (hcard2 : 2 * (Fintype.card T) ^ 2 ≤ Fintype.card α) (Q : T → Finset α) :
-    haveI : Nonempty (T ↪ α) := Function.Embedding.nonempty_of_card_le (by nlinarith)
+    haveI : Nonempty (T ↪ α) := Function.Embedding.nonempty_of_card_le
+      (((Nat.le_self_pow two_ne_zero _).trans (Nat.le_mul_of_pos_left _ two_pos)).trans hcard2)
     ((PMF.uniformOfFintype (T ↪ α)).toOuterMeasure {e : T ↪ α | ∀ i : T, e i ∈ Q i}).toReal ≤
       2 * ∏ i : T, ((#(Q i) : ℝ) / (Fintype.card α : ℝ)) := by
   classical
-  have hT : Fintype.card T ≤ Fintype.card α := by nlinarith
+  have hT : Fintype.card T ≤ Fintype.card α :=
+    ((Nat.le_self_pow two_ne_zero _).trans (Nat.le_mul_of_pos_left _ two_pos)).trans hcard2
   have : Nonempty (T ↪ α) := Function.Embedding.nonempty_of_card_le hT
   let E : Set (T ↪ α) := {e : T ↪ α | ∀ i : T, e i ∈ Q i}
   let toPi : {e : T ↪ α // e ∈ E} ↪ ((i : T) → Q i) :=
@@ -272,9 +269,10 @@ theorem prob_uniformOfFintype_embedding_forall_mem_perKey_le {T α : Type*}
   change ((PMF.uniformOfFintype (T ↪ α)).toOuterMeasure E).toReal ≤ _
   rw [toOuterMeasure_uniformOfFintype_toReal, Finset.prod_div_distrib, Finset.prod_const,
     Finset.card_univ, ← mul_div_assoc, Fintype.card_embedding_eq,
-    div_le_div_iff₀ (Nat.cast_pos.mpr (Nat.descFactorial_pos.2 hT)) (by positivity)]
+    div_le_div_iff₀ (Nat.cast_pos.mpr (Nat.descFactorial_pos.2 hT))
+      (pow_pos (Nat.cast_pos.mpr Fintype.card_pos) _)]
   exact_mod_cast (Nat.mul_le_mul hcard_good (Nat.pow_le_two_mul_descFactorial hcard2)).trans_eq
-    (by ring)
+    (by rw [← mul_assoc, mul_comm _ 2, mul_assoc])
 
 private theorem ratio_not_injective_fun_le (T α : Type*) [Fintype T] [DecidableEq T]
     [Fintype α] [Nonempty α]
@@ -304,10 +302,10 @@ private theorem ratio_not_injective_fun_le (T α : Type*) [Fintype T] [Decidable
   · rw [hr0, pow_zero, Nat.descFactorial_zero] at hpart
     have hbad : bad = 0 := by omega
     simp [hbad, hr0]
-  · rw [Nat.cast_pow, div_le_div_iff₀ (pow_pos hA_pos r) (by positivity)]
+  · rw [Nat.cast_pow, div_le_div_iff₀ (pow_pos hA_pos r) (mul_pos two_pos hA_pos)]
     have htop := Nat.two_mul_pow_le_two_mul_descFactorial_add A r
     have hnat : bad * (2 * A) ≤ r * (r - 1) * A ^ r := by
-      calc bad * (2 * A) = (2 * bad) * A := by ring
+      calc bad * (2 * A) = (2 * bad) * A := by rw [← mul_assoc, mul_comm bad 2]
         _ ≤ r * (r - 1) * A ^ (r - 1) * A := Nat.mul_le_mul_right A (by omega)
         _ = r * (r - 1) * A ^ r := by rw [mul_assoc, ← pow_succ, Nat.sub_add_cancel hr]
     exact_mod_cast hnat
@@ -433,7 +431,7 @@ theorem uniform_embedding_sameBin_le {t m e : ℕ} (ht : 1 ≤ t) (htm : t ≤ 2
     norm_cast
     rw [← Nat.pow_add, Nat.sub_add_cancel he]
   rw [show t = (t - 1) + 1 by omega, pow_succ, mul_left_comm, mul_div_assoc',
-    hBK, div_self (by positivity), mul_one, Nat.sub_add_cancel ht]
+    hBK, div_self (pow_ne_zero m two_ne_zero), mul_one, Nat.sub_add_cancel ht]
 
 private def twoSameBinEquiv {m e : ℕ} (he : e ≤ m) :
     (Fin (2 ^ (m - e)) × (Fin 2 ↪ Fin (2 ^ e))) ≃
@@ -456,9 +454,11 @@ private def twoSameBinEquiv {m e : ℕ} (he : e ≤ m) :
     (⟨(emb.val 0).val / 2 ^ e, div_two_pow_lt_sub he (emb.val 0)⟩,
      { toFun := fun i => ⟨(emb.val i).val % 2 ^ e, Nat.mod_lt _ (Nat.two_pow_pos e)⟩
        inj' := fun i₁ i₂ h => emb.val.injective (Fin.ext (by
-         have hdiv : (emb.val i₁).val / 2 ^ e = (emb.val i₂).val / 2 ^ e := by
-           fin_cases i₁ <;> fin_cases i₂ <;>
-             first | rfl | exact emb.property | exact emb.property.symm
+         have hdiv : (emb.val i₁).val / 2 ^ e = (emb.val i₂).val / 2 ^ e :=
+           match i₁, i₂ with
+           | 0, 0 | 1, 1 => rfl
+           | 0, 1 => emb.property
+           | 1, 0 => emb.property.symm
          rw [← Nat.div_add_mod' (emb.val i₁).val (2 ^ e),
            ← Nat.div_add_mod' (emb.val i₂).val (2 ^ e), hdiv, Fin.mk.inj h])) })
   left_inv p := by
@@ -470,10 +470,10 @@ private def twoSameBinEquiv {m e : ℕ} (he : e ≤ m) :
       rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (f i).isLt]
   right_inv emb := Subtype.ext (DFunLike.ext _ _ fun i => Fin.ext (by
     change (emb.val i).val % 2 ^ e + 2 ^ e * ((emb.val 0).val / 2 ^ e) = (emb.val i).val
-    have hdiv : (emb.val 0).val / 2 ^ e = (emb.val i).val / 2 ^ e := by
-      fin_cases i
-      · rfl
-      · exact emb.property
+    have hdiv : (emb.val 0).val / 2 ^ e = (emb.val i).val / 2 ^ e :=
+      match i with
+      | 0 => rfl
+      | 1 => emb.property
     rw [hdiv, Nat.add_comm, Nat.div_add_mod]))
 
 /-- Exact two-coordinate same-bin probability under `PMF.uniformOfFintype (Fin 2 ↪ Fin (2 ^ m))`
@@ -509,11 +509,10 @@ theorem uniform_embedding_two_sameBin_prob {m e : ℕ} (hm : 1 ≤ m) (he : e �
   have h1K : 1 ≤ K := by omega
   rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_mul, Nat.cast_sub h1B, Nat.cast_sub h1K, Nat.cast_one]
   have hQB_r : (Q : ℝ) * (B : ℝ) = (K : ℝ) := by exact_mod_cast hQB
-  have hK_ne : (K : ℝ) ≠ 0 := by positivity
-  have hK1_ne : (K : ℝ) - 1 ≠ 0 := sub_ne_zero.mpr (by exact_mod_cast (by omega : K ≠ 1))
+  have hK_ne : (K : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   calc ((Q : ℝ) * ((B : ℝ) * ((B : ℝ) - 1))) / ((K : ℝ) * ((K : ℝ) - 1))
       = ((K : ℝ) * ((B : ℝ) - 1)) / ((K : ℝ) * ((K : ℝ) - 1)) := by rw [← mul_assoc, hQB_r]
-    _ = ((B : ℝ) - 1) / ((K : ℝ) - 1) := by field_simp [hK_ne, hK1_ne]
+    _ = ((B : ℝ) - 1) / ((K : ℝ) - 1) := mul_div_mul_left _ _ hK_ne
     _ = ((2 ^ e : ℝ) - 1) / ((2 ^ m : ℝ) - 1) := by
         dsimp only [B, K]
         push_cast
@@ -537,11 +536,12 @@ theorem uniform_embedding_two_sameBin_bounds {m e : ℕ} (hm : 1 ≤ m) (he : e 
   have hB1 : 1 ≤ 2 ^ e := Nat.one_le_two_pow
   have hK2 : 2 ≤ 2 ^ m := (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos hm)
   have hK1_pos : 0 < (2 : ℝ) ^ m - 1 := sub_pos.mpr (by exact_mod_cast (by omega : 1 < 2 ^ m))
-  have hK_pos : (0 : ℝ) < (2 : ℝ) ^ m := by positivity
+  have hK_pos : (0 : ℝ) < (2 : ℝ) ^ m := pow_pos two_pos m
   refine ⟨?_, ?_⟩
   · rw [div_sub_div_same, div_le_div_iff₀ hK_pos hK1_pos]
-    cast_linarith
-  · rw [div_le_div_iff₀ hK1_pos hK_pos]
-    cast_linarith
+    exact mul_le_mul_of_nonneg_left (sub_le_self _ zero_le_one)
+      (sub_nonneg.mpr (by exact_mod_cast hB1))
+  · rw [div_le_div_iff₀ hK1_pos hK_pos, sub_mul, mul_sub, one_mul, mul_one]
+    exact sub_le_sub_left (by exact_mod_cast hBm) _
 
 end Cslib.Probability
