@@ -85,24 +85,6 @@ namespace Cslib.MachineLearning.Hopfield.Classical
 open Cslib.BitString
 open scoped BigOperators
 
-section SignRoundHelpers
-
-private theorem signRound_eq_of_mul_pos {α : Type*} {g : α → ℝ} {x : α} {b : Bool}
-    (h : 0 < signVal b * g x) : signRound g x = b := by
-  cases b
-  · simp only [signVal_false, one_mul] at h
-    simp [signRound_apply, not_lt.mpr h.le]
-  · simp only [signVal_true, neg_one_mul, neg_pos] at h
-    simp [signRound_apply, h]
-
-private theorem signVal_signRound_mul {α : Type*} (g : α → ℝ) (x : α) :
-    signVal (signRound g x) * g x = |g x| := by
-  by_cases hx : g x < 0
-  · simp [signRound_apply, hx, abs_of_neg hx]
-  · simp [signRound_apply, hx, abs_of_nonneg (not_lt.mp hx)]
-
-end SignRoundHelpers
-
 section LexDescent
 
 private theorem card_filter_lt_of_lex_descent {α : Type*} [Fintype α]
