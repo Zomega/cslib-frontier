@@ -259,12 +259,15 @@ theorem usaVel_norm_sub_le {g' : ℝ → ℝ} {M Lg : ℝ}
 
 /-- **Asymptotic stationarity of USA:** if `g'` is continuous, then every spherical USA trajectory
 satisfies `‖usaVel g' (x t) i‖ → 0` as `t → ∞`. -/
-theorem usa_asymptotic_stationarity {g g' : ℝ → ℝ}
-    (hg : ∀ s, HasDerivAt g (g' s) s) (hg'_cont : Continuous g')
+theorem usa_asymptotic_stationarity {g' : ℝ → ℝ} (hg'_cont : Continuous g')
     {x : ℝ → ι → E} (h0 : ∀ i, ‖x 0 i‖ = 1)
     (hx : ∀ t i, HasDerivAt (fun s => x s i) (usaVel g' (x t) i) t) (i : ι) :
     Tendsto (fun t => ‖usaVel g' (x t) i‖) atTop (𝓝 0) := by
   have : Nonempty ι := ⟨i⟩
+  let g : ℝ → ℝ := fun s => ∫ u in (0 : ℝ)..s, g' u
+  have hg (s : ℝ) : HasDerivAt g (g' s) s :=
+    intervalIntegral.integral_hasDerivAt_right (hg'_cont.intervalIntegrable 0 s)
+      (hg'_cont.stronglyMeasurableAtFilter _ _) hg'_cont.continuousAt
   have hNpos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   have hunit : ∀ t j, ‖x t j‖ = 1 := usa_sphere_invariant hg'_cont hx h0
   obtain ⟨M, hM_bdd⟩ := isCompact_Icc.exists_bound_of_continuousOn
@@ -347,6 +350,18 @@ theorem usa_asymptotic_stationarity {g g' : ℝ → ℝ}
 
 /-! ### SA dissipation integral, Lipschitz estimate, and asymptotic stationarity -/
 
+private theorem saVel_continuous (β : ℝ) {x : ℝ → ι → E}
+    (hx : ∀ t i, HasDerivAt (fun s => x s i) (saVel β (x t) i) t) (i : ι) :
+    Continuous (fun s => saPartition β (x s) i) ∧ Continuous (fun s => saVel β (x s) i) := by
+  have hxc (j : ι) : Continuous (fun s => x s j) :=
+    (show Differentiable ℝ (fun s => x s j) from fun s => (hx s j).differentiableAt).continuous
+  have hZc : Continuous (fun s => saPartition β (x s) i) := by
+    simp only [saPartition_def]
+    fun_prop
+  refine ⟨hZc, ?_⟩
+  simp only [saVel_def, sphereProj]
+  exact (hZc.inv₀ fun s => (saPartition_pos β (x s) i).ne').smul (by fun_prop)
+
 /-- Exact integrated SA dissipation identity on `[0, T]` for `β ≠ 0`. -/
 theorem sa_dissipation_integral_eq {β : ℝ} (hβ : β ≠ 0) {x : ℝ → ι → E}
     (h0 : ∀ i, ‖x 0 i‖ = 1)
@@ -355,14 +370,8 @@ theorem sa_dissipation_integral_eq {β : ℝ} (hβ : β ≠ 0) {x : ℝ → ι �
         ∑ j : ι, saPartition β (x t) j * ‖saVel β (x t) j‖ ^ 2) =
       saEnergy β (x T) - saEnergy β (x 0) := by
   have hunit : ∀ t j, ‖x t j‖ = 1 := sa_sphere_invariant β hx h0
-  have hxc (j : ι) : Continuous (fun s => x s j) :=
-    (show Differentiable ℝ (fun s => x s j) from fun s => (hx s j).differentiableAt).continuous
-  have hZc (j : ι) : Continuous (fun s => saPartition β (x s) j) := by
-    simp only [saPartition_def]
-    fun_prop
-  have hvc (j : ι) : Continuous (fun s => saVel β (x s) j) := by
-    simp only [saVel_def, sphereProj]
-    exact ((hZc j).inv₀ fun s => (saPartition_pos β (x s) j).ne').smul (by fun_prop)
+  have hZc (j : ι) := (saVel_continuous β hx j).1
+  have hvc (j : ι) := (saVel_continuous β hx j).2
   have hd_cont : Continuous (fun s => ((Fintype.card ι : ℝ) ^ 2)⁻¹ *
       ∑ j : ι, saPartition β (x s) j * ‖saVel β (x s) j‖ ^ 2) := by
     fun_prop
@@ -371,21 +380,26 @@ theorem sa_dissipation_integral_eq {β : ℝ} (hβ : β ≠ 0) {x : ℝ → ι �
 
 /-- **SA dissipation integral bound (`β ≠ 0`):** for every spherical SA trajectory and all `T : ℝ`,
 `∫_0^T (|ι|⁻² ∑_j Z_j(t) ‖saVel β (x t) j‖²) dt ≤ |β|⁻¹ exp(|β|) / 2 - saEnergy β (x 0)`. -/
-theorem sa_dissipation_integral_le [Nonempty ι] {β : ℝ} (hβ : β ≠ 0) {x : ℝ → ι → E}
+theorem sa_dissipation_integral_le {β : ℝ} (hβ : β ≠ 0) {x : ℝ → ι → E}
     (h0 : ∀ i, ‖x 0 i‖ = 1)
     (hx : ∀ t i, HasDerivAt (fun s => x s i) (saVel β (x t) i) t) (T : ℝ) :
     ∫ t in (0 : ℝ)..T, (((Fintype.card ι : ℝ) ^ 2)⁻¹ *
         ∑ j : ι, saPartition β (x t) j * ‖saVel β (x t) j‖ ^ 2) ≤
       |β|⁻¹ * Real.exp |β| / 2 - saEnergy β (x 0) := by
-  rw [sa_dissipation_integral_eq hβ h0 hx T]
-  have hE_le : saEnergy β (x T) ≤ |β|⁻¹ * Real.exp |β| / 2 := by
-    rw [saEnergy_eq_interactionEnergy]
-    refine interactionEnergy_le_of_bound (fun s hs => ?_) (sa_sphere_invariant β hx h0 T)
-    calc β⁻¹ * Real.exp (β * s)
-        ≤ |β⁻¹ * Real.exp (β * s)| := le_abs_self _
-      _ = |β|⁻¹ * Real.exp (β * s) := by rw [abs_mul, abs_inv, abs_of_pos (Real.exp_pos _)]
-      _ ≤ |β|⁻¹ * Real.exp |β| := by gcongr; exact mul_le_abs_of_mem_Icc β hs
-  linarith
+  by_cases hne : Nonempty ι
+  · rw [sa_dissipation_integral_eq hβ h0 hx T]
+    have hE_le : saEnergy β (x T) ≤ |β|⁻¹ * Real.exp |β| / 2 := by
+      rw [saEnergy_eq_interactionEnergy]
+      refine interactionEnergy_le_of_bound (fun s hs => ?_) (sa_sphere_invariant β hx h0 T)
+      calc β⁻¹ * Real.exp (β * s)
+          ≤ |β⁻¹ * Real.exp (β * s)| := le_abs_self _
+        _ = |β|⁻¹ * Real.exp (β * s) := by rw [abs_mul, abs_inv, abs_of_pos (Real.exp_pos _)]
+        _ ≤ |β|⁻¹ * Real.exp |β| := by gcongr; exact mul_le_abs_of_mem_Icc β hs
+    linarith
+  · have : IsEmpty ι := not_nonempty_iff.mp hne
+    simp only [Finset.univ_eq_empty, Finset.sum_empty, mul_zero, intervalIntegral.integral_zero,
+      saEnergy_def, sub_zero]
+    positivity
 
 /-- Explicit Lipschitz bound for `saVel β` on unit-sphere configurations. -/
 theorem saVel_norm_sub_le (β : ℝ) {x y : ι → E}
@@ -508,8 +522,7 @@ theorem sa_asymptotic_stationarity (β : ℝ) {x : ℝ → ι → E}
   · subst hβ
     have hx' (t : ℝ) (j : ι) : HasDerivAt (fun s => x s j) (usaVel (fun _ => 1) (x t) j) t := by
       simpa [saVel_zero_eq_usaVel] using hx t j
-    exact (usa_asymptotic_stationarity (g := id) (g' := fun _ => 1)
-      (fun s => hasDerivAt_id s) continuous_const h0 hx' i).congr
+    exact (usa_asymptotic_stationarity (g' := fun _ => 1) continuous_const h0 hx' i).congr
       fun t => by rw [saVel_zero_eq_usaVel]
   · have : Nonempty ι := ⟨i⟩
     have hNpos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
@@ -520,14 +533,8 @@ theorem sa_asymptotic_stationarity (β : ℝ) {x : ℝ → ι → E}
     have hc_pos : 0 < c := by positivity
     refine tendsto_norm_zero_of_integral_sq_le (fun t _ => hvel_le t i)
       (C := c⁻¹ * (|β|⁻¹ * Real.exp |β| / 2 - saEnergy β (x 0))) (fun T hT => ?_) ?_
-    · have hxc (j : ι) : Continuous (fun s => x s j) :=
-        (show Differentiable ℝ (fun s => x s j) from fun s => (hx s j).differentiableAt).continuous
-      have hZc (j : ι) : Continuous (fun s => saPartition β (x s) j) := by
-        simp only [saPartition_def]
-        fun_prop
-      have hvc (j : ι) : Continuous (fun s => saVel β (x s) j) := by
-        simp only [saVel_def, sphereProj]
-        exact ((hZc j).inv₀ fun s => (saPartition_pos β (x s) j).ne').smul (by fun_prop)
+    · have hZc (j : ι) := (saVel_continuous β hx j).1
+      have hvc (j : ι) := (saVel_continuous β hx j).2
       have hle : ∫ t in (0 : ℝ)..T, (c * ‖saVel β (x t) i‖ ^ 2) ≤
           ∫ t in (0 : ℝ)..T, (((Fintype.card ι : ℝ) ^ 2)⁻¹ *
             ∑ j : ι, saPartition β (x t) j * ‖saVel β (x t) j‖ ^ 2) :=
