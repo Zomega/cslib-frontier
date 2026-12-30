@@ -12,8 +12,9 @@ public import CslibFrontier.MachineLearning.Hopfield.Classical.Dynamics
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Probability.BitString.Rademacher
+import CslibFrontier.Probability.BitString.Rademacher.Tail
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
@@ -33,12 +34,13 @@ zero thresholds and uniform i.i.d. Rademacher patterns `ξ : Fin M → Fin N →
 
 * **Crosstalk sub-Gaussian tail (`expect_crosstalk_ge_le`):** for `m ≥ 1` interfering patterns,
   `N ≥ 2`, and `t ≥ 0`, `ℙ(crosstalk s τ i η ≥ t) ≤ exp (-t² / (2 m (N - 1)))`, proved directly
-  from `Cslib.BitString.expect_exp_mul_sum_mul_signVal_le` and a sign-flipping bijection.
+  from `Cslib.BitString.dens_sum_mul_signVal_ge_le` via a sign-flipping bijection on
+  `Fin m × Fin N → Bool`.
 * **Finite-`N` stability & recovery bounds:** `mprv_neuron_error_prob_le`,
   `mprv_single_stability_prob_le`, `mprv_all_stability_prob_le`,
   `mprv_single_recovery_prob_le`, `mprv_all_recovery_prob_le`.
-* **Asymptotic thresholds (`[McEliece1987]`):**
-  - Single-pattern one-step recovery from Hamming radius `ρ N` (`0 ≤ ρ < 1/2`) and exact stability
+* **Asymptotic thresholds ([McEliece1987]):**
+  - Single-pattern one-step recovery from Hamming radius `ρ N` (`ρ < 1/2`) and exact stability
     for `M(N) ≤ C (1 - 2ρ)² N / log N` with `C < 1/2` (`mprv_single_recovery_tendsto_zero`,
     `mprv_single_stability_tendsto_zero`).
   - All-pattern simultaneous one-step recovery and exact stability for
@@ -47,8 +49,6 @@ zero thresholds and uniform i.i.d. Rademacher patterns `ξ : Fin M → Fin N →
 
 ## Main definitions
 
-* `Cslib.MachineLearning.Hopfield.Classical.spinOverlap`: inner product
-  `∑ j, signVal (x j) * signVal (τ j)` between two binary spin configurations.
 * `Cslib.MachineLearning.Hopfield.Classical.crosstalk`: off-diagonal interference from `m`
   other patterns on neuron `i`.
 
@@ -79,32 +79,7 @@ namespace Cslib.MachineLearning.Hopfield.Classical
 open Cslib.BitString Filter
 open scoped BigOperators Topology
 
-/-! ### Spin overlap and off-diagonal crosstalk -/
-
-/-- Spin overlap `∑ j, signVal (x j) * signVal (τ j)` between two binary configurations. -/
-def spinOverlap {N : ℕ} (x τ : Fin N → Bool) : ℝ :=
-  ∑ j : Fin N, signVal (x j) * signVal (τ j)
-
-/-- Defining formula for `spinOverlap`. -/
-theorem spinOverlap_def {N : ℕ} (x τ : Fin N → Bool) :
-    spinOverlap x τ = ∑ j : Fin N, signVal (x j) * signVal (τ j) := by
-  rw [spinOverlap]
-
-/-- Self-overlap of any `N`-spin configuration equals `N`. -/
-@[simp]
-theorem spinOverlap_self {N : ℕ} (x : Fin N → Bool) :
-    spinOverlap x x = (N : ℝ) := by
-  simp [spinOverlap_def, signVal_mul_self]
-
-/-- Exact relation `spinOverlap x τ = N - 2 * hammingDist x τ`. -/
-theorem spinOverlap_eq_sub_two_hammingDist {N : ℕ} (x τ : Fin N → Bool) :
-    spinOverlap x τ = (N : ℝ) - 2 * (hammingDist x τ : ℝ) := by
-  rw [spinOverlap_def, hammingDist, Finset.card_filter, Nat.cast_sum]
-  have hterm (j : Fin N) :
-      signVal (x j) * signVal (τ j) = 1 - 2 * ((if x j ≠ τ j then 1 else 0 : ℕ) : ℝ) := by
-    cases x j <;> cases τ j <;> norm_num
-  simp_rw [hterm, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-    nsmul_eq_mul, mul_one, ← Finset.mul_sum]
+/-! ### Off-diagonal crosstalk -/
 
 /-- Off-diagonal crosstalk from `m` interfering patterns `η : Fin m → Fin N → Bool` against
 target sign `s` at neuron `i` and probe `τ`:
@@ -134,7 +109,8 @@ private theorem expect_indicator_mono {α : Type*} [Fintype α] {P Q : α → Pr
   Finset.expect_le_expect fun x _ => by
     by_cases hp : P x
     · simp [hp, h x hp]
-    · simp only [hp, ↓reduceIte]; split_ifs <;> norm_num
+    · simp only [hp, ↓reduceIte]
+      split_ifs <;> norm_num
 
 private theorem expect_indicator_exists_le {α ι : Type*} [Fintype α] [Fintype ι]
     (P : ι → α → Prop) [∀ i, DecidablePred (P i)] [DecidablePred fun x => ∃ i, P i x] :
@@ -151,17 +127,6 @@ private theorem expect_indicator_exists_le {α ι : Type*} [Fintype α] [Fintype
           (fun i _ => by split_ifs <;> norm_num) (Finset.mem_univ i₀)
   · rw [ite_eq_right h]
     exact Finset.sum_nonneg fun i _ => by split_ifs <;> norm_num
-
-private theorem expect_prod_rows {m N : ℕ} (f : Fin m → (Fin N → Bool) → ℝ) :
-    (𝔼 η : Fin m → Fin N → Bool, ∏ ν : Fin m, f ν (η ν)) =
-      ∏ ν : Fin m, 𝔼 y : Fin N → Bool, f ν y := by
-  induction m with
-  | zero => simp [Fintype.expect_eq_sum_div_card]
-  | succ m ih =>
-    rw [Fin.expect_univ_cons, Fin.prod_univ_succ]
-    simp_rw [Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ]
-    simp_rw [← Finset.mul_expect, ih]
-    rw [← Finset.expect_mul]
 
 private theorem expect_insertNth_le {m N : ℕ} (μ : Fin (m + 1))
     (P : (Fin (m + 1) → Fin N → Bool) → Prop) [DecidablePred P]
@@ -185,88 +150,7 @@ private theorem expect_insertNth_le {m N : ℕ} (μ : Fin (m + 1))
       ≤ 𝔼 _x : Fin N → Bool, B := Finset.expect_le_expect fun x _ => hB x
     _ = B := Finset.expect_const Finset.univ_nonempty _
 
-private theorem expect_subgaussian_tail {α : Type*} [Fintype α]
-    (X : α → ℝ) {v : ℝ} (hv : 0 < v)
-    (hmgf : ∀ lam : ℝ, 0 ≤ lam → (𝔼 x : α, Real.exp (lam * X x)) ≤ Real.exp (lam ^ 2 * v / 2))
-    {t : ℝ} (ht : 0 ≤ t) :
-    (𝔼 x : α, if t ≤ X x then (1 : ℝ) else 0) ≤ Real.exp (-(t ^ 2) / (2 * v)) := by
-  classical
-  let lam : ℝ := t / v
-  have hlam : 0 ≤ lam := div_nonneg ht hv.le
-  have hmarkov : Real.exp (lam * t) * (𝔼 x : α, if t ≤ X x then (1 : ℝ) else 0) ≤
-      𝔼 x : α, Real.exp (lam * X x) := by
-    rw [Finset.mul_expect]
-    refine Finset.expect_le_expect fun x _ => ?_
-    split_ifs with hx
-    · rw [mul_one]
-      exact Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left hx hlam)
-    · rw [mul_zero]
-      exact (Real.exp_pos _).le
-  have h1 : Real.exp (lam * t) * (𝔼 x : α, if t ≤ X x then (1 : ℝ) else 0) ≤
-      Real.exp (lam ^ 2 * v / 2) := hmarkov.trans (hmgf lam hlam)
-  rw [← le_div_iff₀' (Real.exp_pos _), ← Real.exp_sub] at h1
-  refine h1.trans_eq ?_
-  congr 1
-  dsimp only [lam]
-  field_simp [hv.ne']
-  ring
-
 /-! ### Crosstalk sub-Gaussian tail and signal-plus-crosstalk decompositions -/
-
-/-- Single-row MGF bound for the off-diagonal crosstalk: for fixed `s`, `τ`, `i`, the `N - 1`
-off-diagonal terms are jointly i.i.d. Rademacher under uniform `y : Fin N → Bool`. -/
-theorem crosstalk_row_mgf_le {N : ℕ} (s : Bool) (τ : Fin N → Bool) (i : Fin N) (lam : ℝ) :
-    (𝔼 y : Fin N → Bool,
-      Real.exp (lam * ((-signVal s * signVal (y i)) *
-        ∑ j ∈ Finset.univ.erase i, signVal (y j) * signVal (τ j)))) ≤
-      Real.exp (lam ^ 2 * ((N - 1 : ℕ) : ℝ) / 2) := by
-  let e : (Fin N → Bool) ≃ (Fin N → Bool) :=
-    { toFun := fun y j => if j = i then y i else (!s ^^ (y i ^^ τ j)) ^^ y j
-      invFun := fun y j => if j = i then y i else (!s ^^ (y i ^^ τ j)) ^^ y j
-      left_inv := fun y => by
-        funext j; by_cases hj : j = i
-        · simp [hj]
-        · simp only [↓reduceIte, hj]
-          cases s <;> cases y i <;> cases τ j <;> cases y j <;> rfl
-      right_inv := fun y => by
-        funext j; by_cases hj : j = i
-        · simp [hj]
-        · simp only [↓reduceIte, hj]
-          cases s <;> cases y i <;> cases τ j <;> cases y j <;> rfl }
-  rw [← Fintype.expect_equiv e
-    (fun y => Real.exp (lam * ((-signVal s * signVal (e y i)) *
-      ∑ j ∈ Finset.univ.erase i, signVal (e y j) * signVal (τ j))))
-    (fun y => Real.exp (lam * ((-signVal s * signVal (y i)) *
-      ∑ j ∈ Finset.univ.erase i, signVal (y j) * signVal (τ j))))
-    (fun _ => rfl)]
-  let u : Fin N → ℝ := fun j => if j = i then 0 else 1
-  have hrew (y : Fin N → Bool) :
-      (-signVal s * signVal (e y i)) *
-        (∑ j ∈ Finset.univ.erase i, signVal (e y j) * signVal (τ j)) =
-      ∑ j : Fin N, u j * signVal (y j) := by
-    rw [Finset.mul_sum, ← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
-    simp only [u, ↓reduceIte, zero_mul, zero_add]
-    refine Finset.sum_congr rfl fun j hj => ?_
-    have hji : j ≠ i := Finset.ne_of_mem_erase hj
-    simp only [e, Equiv.coe_fn_mk, ↓reduceIte, hji, signVal_xor, signVal_not, one_mul]
-    have hs := signVal_sq s
-    have hy := signVal_sq (y i)
-    have ht := signVal_sq (τ j)
-    calc (-signVal s * signVal (y i)) *
-          (-signVal s * (signVal (y i) * signVal (τ j)) * signVal (y j) * signVal (τ j))
-        = signVal s ^ 2 * signVal (y i) ^ 2 * signVal (τ j) ^ 2 * signVal (y j) := by ring
-      _ = signVal (y j) := by rw [hs, hy, ht]; ring
-  simp_rw [hrew]
-  refine (expect_exp_mul_sum_mul_signVal_le u lam).trans_eq ?_
-  congr 2
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
-  have hsum : ∑ j ∈ Finset.univ.erase i, u j ^ 2 = ((N - 1 : ℕ) : ℝ) := by
-    have h1 : ∀ j ∈ Finset.univ.erase i, u j ^ 2 = (1 : ℝ) := fun j hj => by
-      simp [u, Finset.ne_of_mem_erase hj]
-    rw [Finset.sum_congr rfl h1, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ i),
-      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
-  rw [hsum]
-  simp [u]
 
 /-- **Non-asymptotic crosstalk sub-Gaussian tail bound:** for `m ≥ 1` i.i.d. uniform binary
 interfering patterns, `N ≥ 2`, and `t ≥ 0`,
@@ -275,35 +159,74 @@ theorem expect_crosstalk_ge_le {m N : ℕ} (hm : 0 < m) (hN : 2 ≤ N)
     (s : Bool) (τ : Fin N → Bool) (i : Fin N) {t : ℝ} (ht : 0 ≤ t) :
     (𝔼 η : Fin m → Fin N → Bool, if t ≤ crosstalk s τ i η then (1 : ℝ) else 0) ≤
       Real.exp (-(t ^ 2) / (2 * ((m : ℝ) * ((N - 1 : ℕ) : ℝ)))) := by
-  have hv : 0 < (m : ℝ) * ((N - 1 : ℕ) : ℝ) :=
+  classical
+  let e : (Fin m × Fin N → Bool) ≃ (Fin m → Fin N → Bool) :=
+    { toFun := fun z ν j => if j = i then z (ν, i) else (!s ^^ (z (ν, i) ^^ τ j)) ^^ z (ν, j)
+      invFun := fun η p =>
+        if p.2 = i then η p.1 i else (!s ^^ (η p.1 i ^^ τ p.2)) ^^ η p.1 p.2
+      left_inv := fun z => by
+        funext ⟨ν, j⟩
+        by_cases hj : j = i
+        · subst hj
+          simp
+        · simp only [↓reduceIte, hj]
+          cases s <;> cases z (ν, i) <;> cases τ j <;> cases z (ν, j) <;> rfl
+      right_inv := fun η => by
+        funext ν j
+        by_cases hj : j = i
+        · subst hj
+          simp
+        · simp only [↓reduceIte, hj]
+          cases s <;> cases η ν i <;> cases τ j <;> cases η ν j <;> rfl }
+  let a : Fin m × Fin N → ℝ := fun p => if p.2 = i then 0 else 1
+  have hrew (z : Fin m × Fin N → Bool) :
+      crosstalk s τ i (e z) = ∑ p : Fin m × Fin N, a p * signVal (z p) := by
+    rw [crosstalk_def, Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun ν _ => ?_
+    rw [Finset.mul_sum, ← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
+    simp only [a, ↓reduceIte, zero_mul, zero_add]
+    refine Finset.sum_congr rfl fun j hj => ?_
+    have hji : j ≠ i := Finset.ne_of_mem_erase hj
+    simp only [e, Equiv.coe_fn_mk, ↓reduceIte, hji, signVal_xor, signVal_not, one_mul]
+    have hs := signVal_sq s
+    have hz := signVal_sq (z (ν, i))
+    have ht' := signVal_sq (τ j)
+    calc (-signVal s * signVal (z (ν, i))) *
+          (-signVal s * (signVal (z (ν, i)) * signVal (τ j)) * signVal (z (ν, j)) *
+            signVal (τ j))
+        = signVal s ^ 2 * signVal (z (ν, i)) ^ 2 * signVal (τ j) ^ 2 * signVal (z (ν, j)) := by
+          ring
+      _ = signVal (z (ν, j)) := by
+          rw [hs, hz, ht']
+          ring
+  have hV : 0 < (m : ℝ) * ((N - 1 : ℕ) : ℝ) :=
     mul_pos (Nat.cast_pos.mpr hm) (Nat.cast_pos.mpr (by omega))
-  refine expect_subgaussian_tail _ hv (fun lam _ => ?_) ht
-  have hfac (η : Fin m → Fin N → Bool) :
-      Real.exp (lam * crosstalk s τ i η) =
-        ∏ ν : Fin m, Real.exp (lam * ((-signVal s * signVal (η ν i)) *
-          ∑ j ∈ Finset.univ.erase i, signVal (η ν j) * signVal (τ j))) := by
-    rw [crosstalk_def, Finset.mul_sum, Real.exp_sum]
-  simp_rw [hfac]
-  rw [expect_prod_rows (fun _ y =>
-    Real.exp (lam * ((-signVal s * signVal (y i)) *
-      ∑ j ∈ Finset.univ.erase i, signVal (y j) * signVal (τ j))))]
-  calc ∏ _ν : Fin m, 𝔼 y : Fin N → Bool,
-          Real.exp (lam * ((-signVal s * signVal (y i)) *
-            ∑ j ∈ Finset.univ.erase i, signVal (y j) * signVal (τ j)))
-      ≤ ∏ _ν : Fin m, Real.exp (lam ^ 2 * ((N - 1 : ℕ) : ℝ) / 2) :=
-        Finset.prod_le_prod₀ (fun _ _ => Finset.expect_nonneg fun _ _ => (Real.exp_pos _).le)
-          (fun _ _ => crosstalk_row_mgf_le s τ i lam)
-    _ = Real.exp (lam ^ 2 * ((m : ℝ) * ((N - 1 : ℕ) : ℝ)) / 2) := by
-        rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin, ← Real.exp_natCast_mul]
-        congr 1; ring
+  have ha : ∑ p : Fin m × Fin N, a p ^ 2 ≤ (m : ℝ) * ((N - 1 : ℕ) : ℝ) := by
+    rw [Fintype.sum_prod_type]
+    have hinner (ν : Fin m) : ∑ j : Fin N, a (ν, j) ^ 2 = ((N - 1 : ℕ) : ℝ) := by
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
+      have h1 : ∀ j ∈ Finset.univ.erase i, a (ν, j) ^ 2 = (1 : ℝ) := fun j hj => by
+        simp [a, Finset.ne_of_mem_erase hj]
+      rw [Finset.sum_congr rfl h1, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ i),
+        Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
+      simp [a]
+    simp [hinner]
+  rw [← Fintype.expect_equiv e
+    (fun z => if t ≤ crosstalk s τ i (e z) then (1 : ℝ) else 0)
+    (fun η => if t ≤ crosstalk s τ i η then (1 : ℝ) else 0)
+    (fun _ => rfl)]
+  simp_rw [hrew]
+  rw [Fintype.expect_boole]
+  exact dens_sum_mul_signVal_ge_le a hV ha ht
 
 /-- Signal-plus-crosstalk decomposition for the zero-diagonal Hebbian local field. -/
 theorem signVal_mul_localField_hebbianZeroDiag_insertNth {m N : ℕ} (μ : Fin (m + 1))
     (x τ : Fin N → Bool) (η : Fin m → Fin N → Bool) (i : Fin N) :
     signVal (x i) * localField (hebbianZeroDiag (μ.insertNth x η)) τ i =
-      (spinOverlap x τ - signVal (x i) * signVal (τ i)) - crosstalk (x i) τ i η := by
-  rw [localField_def, spinOverlap_def, crosstalk_def,
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ i), hebbianZeroDiag_diag, zero_mul, zero_add]
+      ((∑ j : Fin N, signVal (x j) * signVal (τ j)) - signVal (x i) * signVal (τ i)) -
+        crosstalk (x i) τ i η := by
+  rw [localField_def, crosstalk_def, ← Finset.add_sum_erase _ _ (Finset.mem_univ i),
+    hebbianZeroDiag_diag, zero_mul, zero_add]
   let ξ : Fin (m + 1) → Fin N → Bool := μ.insertNth x η
   have h1 : (∑ j ∈ Finset.univ.erase i, hebbianZeroDiag ξ i j * signVal (τ j)) =
       ∑ ν : Fin (m + 1), signVal (ξ ν i) *
@@ -323,7 +246,8 @@ theorem signVal_mul_localField_hebbianZeroDiag_insertNth {m N : ℕ} (μ : Fin (
   rw [mul_add, ← mul_assoc, ← sq, signVal_sq, one_mul, Finset.mul_sum]
   have hov : (∑ j : Fin N, signVal (x j) * signVal (τ j)) - signVal (x i) * signVal (τ i) =
       ∑ j ∈ Finset.univ.erase i, signVal (x j) * signVal (τ j) := by
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]; ring
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
+    ring
   rw [hov, sub_eq_add_neg, ← Finset.sum_neg_distrib]
   congr 1
   exact Finset.sum_congr rfl fun ν _ => by ring
@@ -332,7 +256,9 @@ theorem signVal_mul_localField_hebbianZeroDiag_insertNth {m N : ℕ} (μ : Fin (
 theorem signVal_mul_localField_hebbianCoupling_insertNth {m N : ℕ} (μ : Fin (m + 1))
     (x τ : Fin N → Bool) (η : Fin m → Fin N → Bool) (i : Fin N) :
     signVal (x i) * localField (hebbianCoupling (μ.insertNth x η)) τ i =
-      (spinOverlap x τ + (m : ℝ) * (signVal (x i) * signVal (τ i))) - crosstalk (x i) τ i η := by
+      ((∑ j : Fin N, signVal (x j) * signVal (τ j)) +
+          (m : ℝ) * (signVal (x i) * signVal (τ i))) -
+        crosstalk (x i) τ i η := by
   have hrel : localField (hebbianCoupling (μ.insertNth x η)) τ i =
       localField (hebbianZeroDiag (μ.insertNth x η)) τ i +
         ((m + 1 : ℕ) : ℝ) * signVal (τ i) := by
@@ -346,7 +272,8 @@ theorem signVal_mul_localField_hebbianCoupling_insertNth {m N : ℕ} (μ : Fin (
       simp [hebbianZeroDiag_apply, hebbianCoupling_apply, (Finset.ne_of_mem_erase hj).symm]
     rw [hrest, add_comm]
   rw [hrel, mul_add, signVal_mul_localField_hebbianZeroDiag_insertNth]
-  push_cast; ring
+  push_cast
+  ring
 
 /-! ### Finite-`N` MPRV stability and one-step recovery bounds -/
 
@@ -358,9 +285,11 @@ theorem mprv_neuron_error_prob_le {M N : ℕ} (hM : 2 ≤ M) (hN : 2 ≤ N)
     (g : (Fin N → Bool) → (Fin N → Bool)) {t : ℝ} (ht : 0 ≤ t)
     (hsig : ∀ x : Fin N → Bool,
       t ≤ if withDiag then
-            spinOverlap x (g x) + ((M - 1 : ℕ) : ℝ) * (signVal (x i) * signVal (g x i))
+            (∑ j : Fin N, signVal (x j) * signVal (g x j)) +
+              ((M - 1 : ℕ) : ℝ) * (signVal (x i) * signVal (g x i))
           else
-            spinOverlap x (g x) - signVal (x i) * signVal (g x i)) :
+            (∑ j : Fin N, signVal (x j) * signVal (g x j)) -
+              signVal (x i) * signVal (g x i)) :
     (𝔼 ξ : Fin M → Fin N → Bool,
       if syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
           (g (ξ μ)) i ≠ ξ μ i then (1 : ℝ) else 0) ≤
@@ -405,11 +334,13 @@ theorem mprv_single_stability_prob_le {M N : ℕ} (hM : 2 ≤ M) (hN : 2 ≤ N)
             (ξ μ) i ≠ ξ μ i then (1 : ℝ) else 0) ≤
         Real.exp (-((N - 1 : ℕ) : ℝ) / (2 * ((M - 1 : ℕ) : ℝ))) := by
     refine (mprv_neuron_error_prob_le hM hN withDiag μ i id hN1.le fun x => ?_).trans_eq ?_
-    · simp only [id_eq, spinOverlap_self, signVal_mul_self, mul_one]
+    · simp only [id_eq, signVal_mul_self, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+        nsmul_eq_mul, mul_one]
       have hcast : ((N - 1 : ℕ) : ℝ) = (N : ℝ) - 1 := by
         rw [Nat.cast_sub (by omega : 1 ≤ N), Nat.cast_one]
       cases withDiag <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> linarith
-    · congr 1; field_simp [hN1.ne', hM1.ne']
+    · congr 1
+      field_simp [hN1.ne', hM1.ne']
   calc ∑ i : Fin N, _ ≤ ∑ _i : Fin N,
           Real.exp (-((N - 1 : ℕ) : ℝ) / (2 * ((M - 1 : ℕ) : ℝ))) :=
         Finset.sum_le_sum fun i _ => hterm i
@@ -429,6 +360,32 @@ theorem mprv_all_stability_prob_le {M N : ℕ} (hM : 2 ≤ M) (hN : 2 ≤ N) (wi
         Finset.sum_le_sum fun μ _ => mprv_single_stability_prob_le hM hN withDiag μ
     _ = _ := by simp [mul_assoc]
 
+private theorem single_pattern_syncStep_eq {N : ℕ} (withDiag : Bool)
+    (ξ : Fin 1 → Fin N → Bool) (τ : Fin N → Bool) (i : Fin N)
+    (hpos : 0 < if withDiag then
+        ∑ j : Fin N, signVal (ξ 0 j) * signVal (τ j)
+      else
+        (∑ j : Fin N, signVal (ξ 0 j) * signVal (τ j)) - signVal (ξ 0 i) * signVal (τ i)) :
+    syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0 τ i = ξ 0 i := by
+  have hξeq : ξ = (0 : Fin 1).insertNth (ξ 0) Fin.elim0 := by
+    funext ν j
+    fin_cases ν
+    simp
+  rw [syncStep_apply, updateAt_def]
+  refine signRound_eq_of_mul_pos ?_
+  simp only [Pi.zero_apply, sub_zero]
+  cases withDiag
+  · simp only [Bool.false_eq_true, ↓reduceIte] at hpos ⊢
+    have hloc := signVal_mul_localField_hebbianZeroDiag_insertNth (0 : Fin 1) (ξ 0) τ Fin.elim0 i
+    rw [← hξeq] at hloc
+    rw [hloc, crosstalk_def, Fin.sum_univ_zero, sub_zero]
+    exact hpos
+  · simp only [↓reduceIte] at hpos ⊢
+    have hloc := signVal_mul_localField_hebbianCoupling_insertNth (0 : Fin 1) (ξ 0) τ Fin.elim0 i
+    rw [← hξeq] at hloc
+    rw [hloc, crosstalk_def, Fin.sum_univ_zero, sub_zero]
+    simpa using hpos
+
 /-- Finite-`N` single-pattern one-step synchronous recovery bound from Hamming radius `ρ * N`, for
 any fixed corruption map `g` depending only on `ξ μ`. Also holds for `M = 1` (probability `0`
 once `(1 - 2 ρ) * N > 1`). -/
@@ -446,50 +403,41 @@ theorem mprv_single_recovery_prob_le {M N : ℕ} (hN : 2 ≤ N) (withDiag : Bool
   have hsig (i : Fin N) (x : Fin N → Bool) :
       (1 - 2 * ρ) * (N : ℝ) - (M : ℝ) ≤
         if withDiag then
-          spinOverlap x (g x) + ((M - 1 : ℕ) : ℝ) * (signVal (x i) * signVal (g x i))
+          (∑ j : Fin N, signVal (x j) * signVal (g x j)) +
+            ((M - 1 : ℕ) : ℝ) * (signVal (x i) * signVal (g x i))
         else
-          spinOverlap x (g x) - signVal (x i) * signVal (g x i) := by
-    have hov : (1 - 2 * ρ) * (N : ℝ) ≤ spinOverlap x (g x) := by
-      rw [spinOverlap_eq_sub_two_hammingDist]; linarith [hg x]
+          (∑ j : Fin N, signVal (x j) * signVal (g x j)) - signVal (x i) * signVal (g x i) := by
+    have hov : (1 - 2 * ρ) * (N : ℝ) ≤ ∑ j : Fin N, signVal (x j) * signVal (g x j) := by
+      rw [sum_signVal_mul_signVal_eq_card_sub, Fintype.card_fin]
+      linarith [hg x]
     have hprod : |signVal (x i) * signVal (g x i)| = 1 := by
       rw [abs_mul, abs_signVal, abs_signVal, mul_one]
     have hlo : -1 ≤ signVal (x i) * signVal (g x i) := (abs_le.mp hprod.le).1
     have hhi : signVal (x i) * signVal (g x i) ≤ 1 := (abs_le.mp hprod.le).2
-    have hMc : ((M - 1 : ℕ) : ℝ) = (M : ℝ) - 1 := by rw [Nat.cast_sub hM1, Nat.cast_one]
+    have hMc : ((M - 1 : ℕ) : ℝ) = (M : ℝ) - 1 := by
+      rw [Nat.cast_sub hM1, Nat.cast_one]
     have hMge : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM1
     cases withDiag
-    · simp only [Bool.false_eq_true, ↓reduceIte]; linarith
-    · simp only [↓reduceIte, hMc]; nlinarith
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      linarith
+    · simp only [↓reduceIte, hMc]
+      nlinarith
   by_cases hMle : M ≤ 1
   · simp only [hMle, ↓reduceIte]
     have hMeq : M = 1 := by omega
     subst hMeq
+    have hμ0 : μ = 0 := Subsingleton.elim μ 0
+    subst hμ0
     have hzero (ξ : Fin 1 → Fin N → Bool) :
         (if ∃ i : Fin N, syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
-            (g (ξ μ)) i ≠ ξ μ i then (1 : ℝ) else 0) = 0 := by
-      rw [ite_eq_right]; push Not; intro i
-      have hμ0 : μ = 0 := Subsingleton.elim μ 0
-      subst hμ0
-      have hξeq : ξ = (0 : Fin 1).insertNth (ξ 0) Fin.elim0 := by
-        funext ν j; fin_cases ν; simp
-      rw [syncStep_apply, updateAt_def]
-      refine signRound_eq_of_mul_pos ?_
-      simp only [Pi.zero_apply, sub_zero]
+            (g (ξ 0)) i ≠ ξ 0 i then (1 : ℝ) else 0) = 0 := by
+      rw [ite_eq_right]
+      push Not
+      intro i
+      refine single_pattern_syncStep_eq withDiag ξ (g (ξ 0)) i ?_
       have hs := hsig i (ξ 0)
-      cases withDiag
-      · simp only [Bool.false_eq_true, ↓reduceIte] at hs ⊢
-        have hloc := signVal_mul_localField_hebbianZeroDiag_insertNth (0 : Fin 1) (ξ 0) (g (ξ 0))
-          Fin.elim0 i
-        rw [← hξeq] at hloc
-        rw [hloc, crosstalk_def, Finset.univ_eq_empty, Finset.sum_empty, sub_zero]
-        linarith
-      · simp only [↓reduceIte] at hs ⊢
-        have hloc := signVal_mul_localField_hebbianCoupling_insertNth (0 : Fin 1) (ξ 0) (g (ξ 0))
-          Fin.elim0 i
-        rw [← hξeq] at hloc
-        rw [hloc, crosstalk_def, Finset.univ_eq_empty, Finset.sum_empty, sub_zero]
-        simp only [Nat.cast_zero, zero_mul, add_zero, Nat.sub_self] at hs ⊢
-        linarith
+      cases withDiag <;> simp only [Bool.false_eq_true, ↓reduceIte, Nat.sub_self, Nat.cast_zero,
+        zero_mul, add_zero] at hs ⊢ <;> linarith
     simp [hzero]
   · simp only [hMle, ↓reduceIte]
     have hM2 : 2 ≤ M := by omega
@@ -536,10 +484,8 @@ private theorem tendsto_exp_neg_mul_log_natCast {γ : ℝ} (hγ : 0 < γ) :
   Real.tendsto_exp_atBot.comp
     (tendsto_log_natCast_atTop.const_mul_atTop_of_neg (neg_lt_zero.mpr hγ))
 
-/-- Asymptotic exponent lower bound shared by single-pattern (`C < 1/2`) and all-pattern
-(`C < 1/4`) MPRV recovery theorems. -/
-theorem mprv_exponent_eventually_ge {C ρ κ : ℝ} (hC : 0 < C) (hρ1 : ρ < 1 / 2)
-    (hκ : κ < 1 / (2 * C)) {M : ℕ → ℕ}
+private theorem mprv_exponent_eventually_ge {C ρ κ : ℝ} (hC : 0 < C) (hρ1 : ρ < 1 / 2)
+    (hκ0 : 0 ≤ κ) (hκ : κ < 1 / (2 * C)) {M : ℕ → ℕ}
     (hM : ∀ᶠ N in atTop, (M N : ℝ) ≤ C * (1 - 2 * ρ) ^ 2 * (N : ℝ) / Real.log (N : ℝ)) :
     ∀ᶠ N in atTop, 2 ≤ N ∧ (M N : ℝ) ≤ (N : ℝ) ∧
       0 < (1 - 2 * ρ) * (N : ℝ) - (M N : ℝ) ∧
@@ -548,21 +494,28 @@ theorem mprv_exponent_eventually_ge {C ρ κ : ℝ} (hC : 0 < C) (hρ1 : ρ < 1 
           ((1 - 2 * ρ) * (N : ℝ) - (M N : ℝ)) ^ 2 /
             (2 * (((M N - 1 : ℕ) : ℝ) * ((N - 1 : ℕ) : ℝ)))) := by
   set s : ℝ := 1 - 2 * ρ
-  have hs : 0 < s := by dsimp only [s]; linarith
+  have hs : 0 < s := by
+    dsimp only [s]
+    linarith
+  have h2Cκ_nn : 0 ≤ 2 * C * κ := by positivity
   have h2Cκ : 2 * C * κ < 1 := by
     rwa [lt_div_iff₀ (by positivity : 0 < 2 * C), mul_comm] at hκ
-  set r : ℝ := max 0 (2 * C * κ)
-  have hr_lt : r < 1 := max_lt zero_lt_one h2Cκ
-  have hr_nn : 0 ≤ r := le_max_left _ _
-  set δ : ℝ := (1 - Real.sqrt r) / 2
-  have hsr_lt : Real.sqrt r < 1 := by
-    rw [← Real.sqrt_one]; exact Real.sqrt_lt_sqrt hr_nn hr_lt
-  have hδ_pos : 0 < δ := by dsimp only [δ]; linarith
+  set δ : ℝ := (1 - Real.sqrt (2 * C * κ)) / 2
+  have hsr_lt : Real.sqrt (2 * C * κ) < 1 := by
+    rw [← Real.sqrt_one]
+    exact Real.sqrt_lt_sqrt h2Cκ_nn h2Cκ
+  have hδ_pos : 0 < δ := by
+    dsimp only [δ]
+    linarith
+  have h1δ_pos : 0 < 1 - δ := by
+    dsimp only [δ]
+    linarith [Real.sqrt_nonneg (2 * C * κ)]
   have h1δ_sq : 2 * C * κ ≤ (1 - δ) ^ 2 := by
-    have hge : Real.sqrt r ≤ 1 - δ := by dsimp only [δ]; linarith
-    calc 2 * C * κ ≤ r := le_max_right _ _
-      _ = (Real.sqrt r) ^ 2 := (Real.sq_sqrt hr_nn).symm
-      _ ≤ (1 - δ) ^ 2 := pow_le_pow_left₀ (Real.sqrt_nonneg r) hge 2
+    have hge : Real.sqrt (2 * C * κ) ≤ 1 - δ := by
+      dsimp only [δ]
+      linarith
+    calc 2 * C * κ = (Real.sqrt (2 * C * κ)) ^ 2 := (Real.sq_sqrt h2Cκ_nn).symm
+      _ ≤ (1 - δ) ^ 2 := pow_le_pow_left₀ (Real.sqrt_nonneg _) hge 2
   have hlog_big : ∀ᶠ N : ℕ in atTop,
       max 1 (max (C * s ^ 2) (C * s / δ)) ≤ Real.log (N : ℝ) :=
     tendsto_log_natCast_atTop.eventually (eventually_ge_atTop _)
@@ -575,20 +528,22 @@ theorem mprv_exponent_eventually_ge {C ρ κ : ℝ} (hC : 0 < C) (hρ1 : ρ < 1 
     (le_max_right _ _).trans ((le_max_right _ _).trans hlog)
   have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr (by omega)
   have hM_le_N : (M N : ℝ) ≤ (N : ℝ) := by
-    refine hMN.trans ?_; rw [div_le_iff₀ hlog_pos]; nlinarith
+    refine hMN.trans ?_
+    rw [div_le_iff₀ hlog_pos]
+    nlinarith
   have hM_le_δsN : (M N : ℝ) ≤ δ * s * (N : ℝ) := by
-    refine hMN.trans ?_; rw [div_le_iff₀ hlog_pos]
+    refine hMN.trans ?_
+    rw [div_le_iff₀ hlog_pos]
     have hcs : C * s ≤ δ * Real.log (N : ℝ) := by
-      have := (div_le_iff₀ hδ_pos).mp hlog_csd; linarith
+      have := (div_le_iff₀ hδ_pos).mp hlog_csd
+      linarith
     calc C * s ^ 2 * (N : ℝ) = (C * s) * (s * (N : ℝ)) := by ring
       _ ≤ (δ * Real.log (N : ℝ)) * (s * (N : ℝ)) :=
           mul_le_mul_of_nonneg_right hcs (mul_nonneg hs.le hNpos.le)
       _ = δ * s * (N : ℝ) * Real.log (N : ℝ) := by ring
   have hsig_ge : (1 - δ) * s * (N : ℝ) ≤ s * (N : ℝ) - (M N : ℝ) := by linarith
   have hsig_pos : 0 < s * (N : ℝ) - (M N : ℝ) := by
-    have : 0 < (1 - δ) * s * (N : ℝ) := by
-      have : 0 < 1 - δ := by dsimp only [δ]; linarith [Real.sqrt_nonneg r]
-      positivity
+    have : 0 < (1 - δ) * s * (N : ℝ) := by positivity
     linarith
   refine ⟨hN2, hM_le_N, hsig_pos, fun hM2 => ?_⟩
   have hM1_pos : (0 : ℝ) < ((M N - 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (by omega)
@@ -598,35 +553,29 @@ theorem mprv_exponent_eventually_ge {C ρ κ : ℝ} (hC : 0 < C) (hρ1 : ρ < 1 
   have hden_pos : 0 < 2 * (((M N - 1 : ℕ) : ℝ) * ((N - 1 : ℕ) : ℝ)) := by positivity
   have hden_le : 2 * (((M N - 1 : ℕ) : ℝ) * ((N - 1 : ℕ) : ℝ)) ≤
       2 * (C * s ^ 2 * (N : ℝ) / Real.log (N : ℝ)) * (N : ℝ) := by
-    have h1 := hM1_le.trans hMN; nlinarith
+    have h1 := hM1_le.trans hMN
+    nlinarith
   rw [le_div_iff₀ hden_pos]
   have hnum_ge : (1 - δ) ^ 2 * s ^ 2 * (N : ℝ) ^ 2 ≤ (s * (N : ℝ) - (M N : ℝ)) ^ 2 := by
-    have h1δ : 0 ≤ 1 - δ := by dsimp only [δ]; linarith [Real.sqrt_nonneg r]
     calc (1 - δ) ^ 2 * s ^ 2 * (N : ℝ) ^ 2
         = ((1 - δ) * s * (N : ℝ)) ^ 2 := by ring
       _ ≤ (s * (N : ℝ) - (M N : ℝ)) ^ 2 := pow_le_pow_left₀ (by positivity) hsig_ge 2
-  by_cases hκ0 : 0 ≤ κ
-  · calc κ * Real.log (N : ℝ) * (2 * (((M N - 1 : ℕ) : ℝ) * ((N - 1 : ℕ) : ℝ)))
-        ≤ κ * Real.log (N : ℝ) * (2 * (C * s ^ 2 * (N : ℝ) / Real.log (N : ℝ)) * (N : ℝ)) :=
-          mul_le_mul_of_nonneg_left hden_le (mul_nonneg hκ0 hlog_pos.le)
-      _ = (2 * C * κ) * s ^ 2 * (N : ℝ) ^ 2 := by field_simp [hlog_pos.ne']
-      _ ≤ (1 - δ) ^ 2 * s ^ 2 * (N : ℝ) ^ 2 :=
-          mul_le_mul_of_nonneg_right
-            (mul_le_mul_of_nonneg_right h1δ_sq (sq_nonneg s)) (sq_nonneg (N : ℝ))
-      _ ≤ (s * (N : ℝ) - (M N : ℝ)) ^ 2 := hnum_ge
-  · push Not at hκ0
-    have : κ * Real.log (N : ℝ) * (2 * (((M N - 1 : ℕ) : ℝ) * ((N - 1 : ℕ) : ℝ))) ≤ 0 :=
-      mul_nonpos_of_nonpos_of_nonneg
-        (mul_nonpos_of_nonpos_of_nonneg hκ0.le hlog_pos.le) hden_pos.le
-    exact this.trans (sq_nonneg _)
+  calc κ * Real.log (N : ℝ) * (2 * (((M N - 1 : ℕ) : ℝ) * ((N - 1 : ℕ) : ℝ)))
+      ≤ κ * Real.log (N : ℝ) * (2 * (C * s ^ 2 * (N : ℝ) / Real.log (N : ℝ)) * (N : ℝ)) :=
+        mul_le_mul_of_nonneg_left hden_le (mul_nonneg hκ0 hlog_pos.le)
+    _ = (2 * C * κ) * s ^ 2 * (N : ℝ) ^ 2 := by field_simp [hlog_pos.ne']
+    _ ≤ (1 - δ) ^ 2 * s ^ 2 * (N : ℝ) ^ 2 :=
+        mul_le_mul_of_nonneg_right
+          (mul_le_mul_of_nonneg_right h1δ_sq (sq_nonneg s)) (sq_nonneg (N : ℝ))
+    _ ≤ (s * (N : ℝ) - (M N : ℝ)) ^ 2 := hnum_ge
 
 /-- **MPRV (1987) single-pattern one-step error correction (`C < 1/2`, [McEliece1987]):** for
-`0 ≤ ρ < 1/2`, `0 < C < 1/2`, `M(N) ≤ C (1 - 2ρ)² N / log N` eventually, any pattern index
+`ρ < 1/2`, `C < 1/2`, `M(N) ≤ C (1 - 2ρ)² N / log N` eventually, any pattern index
 `μ : ∀ N, Fin (M N)`, and any corruption map `g N` depending only on `ξ (μ N)` within Hamming
 radius `ρ N`, the probability that one synchronous step fails to recover `ξ (μ N)` vanishes as
 `N → ∞` (for both zero-diagonal and with-diagonal Hebbian rules). -/
-theorem mprv_single_recovery_tendsto_zero {C ρ : ℝ} (hC0 : 0 < C) (hC : C < 1 / 2)
-    (_hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1 / 2) (withDiag : Bool) {M : ℕ → ℕ}
+theorem mprv_single_recovery_tendsto_zero {C ρ : ℝ} (hC : C < 1 / 2)
+    (hρ1 : ρ < 1 / 2) (withDiag : Bool) {M : ℕ → ℕ}
     (hM : ∀ᶠ N in atTop, (M N : ℝ) ≤ C * (1 - 2 * ρ) ^ 2 * (N : ℝ) / Real.log (N : ℝ))
     (μ : ∀ N, Fin (M N))
     (g : ∀ N, (Fin N → Bool) → (Fin N → Bool))
@@ -635,16 +584,33 @@ theorem mprv_single_recovery_tendsto_zero {C ρ : ℝ} (hC0 : 0 < C) (hC : C < 1
       𝔼 ξ : Fin (M N) → Fin N → Bool,
         if ∃ i : Fin N, syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
             (g N (ξ (μ N))) i ≠ ξ (μ N) i then (1 : ℝ) else 0) atTop (𝓝 0) := by
-  have h1 : 1 < 1 / (2 * C) := by rw [lt_div_iff₀ (by positivity)]; linarith
-  set κ : ℝ := (1 + 1 / (2 * C)) / 2
-  have hκ1 : 1 < κ := by dsimp only [κ]; linarith
-  have hκlt : κ < 1 / (2 * C) := by dsimp only [κ]; linarith
+  set C' : ℝ := max C (1 / 4)
+  have hC'0 : 0 < C' := lt_of_lt_of_le (by norm_num) (le_max_right _ _)
+  have hC'lt : C' < 1 / 2 := max_lt hC (by norm_num)
+  have hM' : ∀ᶠ N in atTop, (M N : ℝ) ≤ C' * (1 - 2 * ρ) ^ 2 * (N : ℝ) / Real.log (N : ℝ) := by
+    filter_upwards [eventually_ge_atTop 2, hM] with N hN2 hMN
+    have hlog : 0 < Real.log (N : ℝ) := Real.log_pos (by exact_mod_cast (by omega : 1 < N))
+    refine hMN.trans (div_le_div_of_nonneg_right ?_ hlog.le)
+    exact mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_right (le_max_left _ _) (sq_nonneg _)) (Nat.cast_nonneg N)
+  have h1 : 1 < 1 / (2 * C') := by
+    rw [lt_div_iff₀ (by positivity)]
+    linarith
+  set κ : ℝ := (1 + 1 / (2 * C')) / 2
+  have hκ1 : 1 < κ := by
+    dsimp only [κ]
+    linarith
+  have hκlt : κ < 1 / (2 * C') := by
+    dsimp only [κ]
+    linarith
   refine squeeze_zero' (Eventually.of_forall fun _ => expect_indicator_nonneg _) ?_
     (tendsto_exp_neg_mul_log_natCast (sub_pos.mpr hκ1))
-  filter_upwards [mprv_exponent_eventually_ge hC0 hρ1 hκlt hM] with N ⟨hN2, _, hsig, hexp⟩
+  filter_upwards [mprv_exponent_eventually_ge hC'0 hρ1 (by linarith) hκlt hM'] with
+    N ⟨hN2, _, hsig, hexp⟩
   refine (mprv_single_recovery_prob_le hN2 withDiag (μ N) (g N) (hg N) hsig).trans ?_
   by_cases hMle : M N ≤ 1
-  · simp only [hMle, ↓reduceIte]; exact (Real.exp_pos _).le
+  · simp only [hMle, ↓reduceIte]
+    exact (Real.exp_pos _).le
   · simp only [hMle, ↓reduceIte]
     have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr (by omega)
     have hle := hexp (by omega)
@@ -652,15 +618,18 @@ theorem mprv_single_recovery_tendsto_zero {C ρ : ℝ} (hC0 : 0 < C) (hC : C < 1
             (2 * (((M N - 1 : ℕ) : ℝ) * ((N - 1 : ℕ) : ℝ))))
         ≤ (N : ℝ) * Real.exp (-(κ * Real.log (N : ℝ))) := by
           refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) hNpos.le
-          rw [neg_div]; linarith
+          rw [neg_div]
+          linarith
       _ = Real.exp (-(κ - 1) * Real.log (N : ℝ)) := by
           conv_lhs => lhs; rw [← Real.exp_log hNpos]
-          rw [← Real.exp_add]; congr 1; ring
+          rw [← Real.exp_add]
+          congr 1
+          ring
 
-/-- **MPRV (1987) single-pattern exact stability (`C < 1/2`, [McEliece1987]):** for `0 < C < 1/2`,
+/-- **MPRV (1987) single-pattern exact stability (`C < 1/2`, [McEliece1987]):** for `C < 1/2`,
 `M(N) ≤ C N / log N` eventually, and any `μ : ∀ N, Fin (M N)`,
 `ℙ(∃ i, T_i(ξ^{μ_N}) ≠ ξ^{μ_N}_i) → 0`. -/
-theorem mprv_single_stability_tendsto_zero {C : ℝ} (hC0 : 0 < C) (hC : C < 1 / 2)
+theorem mprv_single_stability_tendsto_zero {C : ℝ} (hC : C < 1 / 2)
     (withDiag : Bool) {M : ℕ → ℕ}
     (hM : ∀ᶠ N in atTop, (M N : ℝ) ≤ C * (N : ℝ) / Real.log (N : ℝ))
     (μ : ∀ N, Fin (M N)) :
@@ -668,15 +637,15 @@ theorem mprv_single_stability_tendsto_zero {C : ℝ} (hC0 : 0 < C) (hC : C < 1 /
       𝔼 ξ : Fin (M N) → Fin N → Bool,
         if ∃ i : Fin N, syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
             (ξ (μ N)) i ≠ ξ (μ N) i then (1 : ℝ) else 0) atTop (𝓝 0) :=
-  mprv_single_recovery_tendsto_zero hC0 hC le_rfl (by norm_num) withDiag
+  mprv_single_recovery_tendsto_zero (ρ := 0) hC (by norm_num) withDiag
     (by simpa using hM) μ (fun _ => id) (fun _ x => by simp)
 
 /-- **MPRV (1987) all-pattern one-step error correction (`C < 1/4`, [McEliece1987]):** for
-`0 ≤ ρ < 1/2`, `0 < C < 1/4`, `M(N) ≤ C (1 - 2ρ)² N / log N` eventually, and any corruption maps
+`ρ < 1/2`, `C < 1/4`, `M(N) ≤ C (1 - 2ρ)² N / log N` eventually, and any corruption maps
 `g N μ` depending only on `ξ μ` within Hamming radius `ρ N`, the probability that *any* pattern
 fails exact recovery in one synchronous step vanishes as `N → ∞`. -/
-theorem mprv_all_recovery_tendsto_zero {C ρ : ℝ} (hC0 : 0 < C) (hC : C < 1 / 4)
-    (_hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1 / 2) (withDiag : Bool) {M : ℕ → ℕ}
+theorem mprv_all_recovery_tendsto_zero {C ρ : ℝ} (hC : C < 1 / 4)
+    (hρ1 : ρ < 1 / 2) (withDiag : Bool) {M : ℕ → ℕ}
     (hM : ∀ᶠ N in atTop, (M N : ℝ) ≤ C * (1 - 2 * ρ) ^ 2 * (N : ℝ) / Real.log (N : ℝ))
     (g : ∀ N, Fin (M N) → (Fin N → Bool) → (Fin N → Bool))
     (hg : ∀ N μ x, (hammingDist x (g N μ x) : ℝ) ≤ ρ * (N : ℝ)) :
@@ -685,16 +654,33 @@ theorem mprv_all_recovery_tendsto_zero {C ρ : ℝ} (hC0 : 0 < C) (hC : C < 1 / 
         if ∃ (μ : Fin (M N)) (i : Fin N),
             syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
               (g N μ (ξ μ)) i ≠ ξ μ i then (1 : ℝ) else 0) atTop (𝓝 0) := by
-  have h2 : 2 < 1 / (2 * C) := by rw [lt_div_iff₀ (by positivity)]; linarith
-  set κ : ℝ := (2 + 1 / (2 * C)) / 2
-  have hκ2 : 2 < κ := by dsimp only [κ]; linarith
-  have hκlt : κ < 1 / (2 * C) := by dsimp only [κ]; linarith
+  set C' : ℝ := max C (1 / 8)
+  have hC'0 : 0 < C' := lt_of_lt_of_le (by norm_num) (le_max_right _ _)
+  have hC'lt : C' < 1 / 4 := max_lt hC (by norm_num)
+  have hM' : ∀ᶠ N in atTop, (M N : ℝ) ≤ C' * (1 - 2 * ρ) ^ 2 * (N : ℝ) / Real.log (N : ℝ) := by
+    filter_upwards [eventually_ge_atTop 2, hM] with N hN2 hMN
+    have hlog : 0 < Real.log (N : ℝ) := Real.log_pos (by exact_mod_cast (by omega : 1 < N))
+    refine hMN.trans (div_le_div_of_nonneg_right ?_ hlog.le)
+    exact mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_right (le_max_left _ _) (sq_nonneg _)) (Nat.cast_nonneg N)
+  have h2 : 2 < 1 / (2 * C') := by
+    rw [lt_div_iff₀ (by positivity)]
+    linarith
+  set κ : ℝ := (2 + 1 / (2 * C')) / 2
+  have hκ2 : 2 < κ := by
+    dsimp only [κ]
+    linarith
+  have hκlt : κ < 1 / (2 * C') := by
+    dsimp only [κ]
+    linarith
   refine squeeze_zero' (Eventually.of_forall fun _ => expect_indicator_nonneg _) ?_
     (tendsto_exp_neg_mul_log_natCast (sub_pos.mpr hκ2))
-  filter_upwards [mprv_exponent_eventually_ge hC0 hρ1 hκlt hM] with N ⟨hN2, hMN, hsig, hexp⟩
+  filter_upwards [mprv_exponent_eventually_ge hC'0 hρ1 (by linarith) hκlt hM'] with
+    N ⟨hN2, hMN, hsig, hexp⟩
   refine (mprv_all_recovery_prob_le hN2 withDiag (g N) (hg N) hsig).trans ?_
   by_cases hMle : M N ≤ 1
-  · simp only [hMle, ↓reduceIte]; exact (Real.exp_pos _).le
+  · simp only [hMle, ↓reduceIte]
+    exact (Real.exp_pos _).le
   · simp only [hMle, ↓reduceIte]
     have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr (by omega)
     have hle := hexp (by omega)
@@ -702,14 +688,18 @@ theorem mprv_all_recovery_tendsto_zero {C ρ : ℝ} (hC0 : 0 < C) (hC : C < 1 / 
             (2 * (((M N - 1 : ℕ) : ℝ) * ((N - 1 : ℕ) : ℝ))))
         ≤ (N : ℝ) * (N : ℝ) * Real.exp (-(κ * Real.log (N : ℝ))) := by
           refine mul_le_mul (mul_le_mul_of_nonneg_right hMN hNpos.le)
-            (Real.exp_le_exp.mpr (by rw [neg_div]; linarith)) (Real.exp_pos _).le (by positivity)
+            (Real.exp_le_exp.mpr ?_) (Real.exp_pos _).le (by positivity)
+          rw [neg_div]
+          linarith
       _ = Real.exp (-(κ - 2) * Real.log (N : ℝ)) := by
           conv_lhs => lhs; rw [← Real.exp_log hNpos, ← Real.exp_add]
-          rw [← Real.exp_add]; congr 1; ring
+          rw [← Real.exp_add]
+          congr 1
+          ring
 
 /-- **MPRV (1987) all-pattern simultaneous exact stability (`C < 1/4`, [McEliece1987]):** for
-`0 < C < 1/4` and `M(N) ≤ C N / log N` eventually, `ℙ(∃ μ i, T_i(ξ^μ) ≠ ξ^μ_i) → 0`. -/
-theorem mprv_all_stability_tendsto_zero {C : ℝ} (hC0 : 0 < C) (hC : C < 1 / 4)
+`C < 1/4` and `M(N) ≤ C N / log N` eventually, `ℙ(∃ μ i, T_i(ξ^μ) ≠ ξ^μ_i) → 0`. -/
+theorem mprv_all_stability_tendsto_zero {C : ℝ} (hC : C < 1 / 4)
     (withDiag : Bool) {M : ℕ → ℕ}
     (hM : ∀ᶠ N in atTop, (M N : ℝ) ≤ C * (N : ℝ) / Real.log (N : ℝ)) :
     Tendsto (fun N : ℕ =>
@@ -717,18 +707,35 @@ theorem mprv_all_stability_tendsto_zero {C : ℝ} (hC0 : 0 < C) (hC : C < 1 / 4)
         if ∃ (μ : Fin (M N)) (i : Fin N),
             syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
               (ξ μ) i ≠ ξ μ i then (1 : ℝ) else 0) atTop (𝓝 0) :=
-  mprv_all_recovery_tendsto_zero hC0 hC le_rfl (by norm_num) withDiag
+  mprv_all_recovery_tendsto_zero (ρ := 0) hC (by norm_num) withDiag
     (by simpa using hM) (fun _ _ => id) (fun _ _ x => by simp)
 
 /-! ### Non-vacuity witness -/
 
 /-- Witness: for `M = 2`, `N = 4`, the finite-`N` single-pattern stability error probability is
-bounded above by `4 * exp (-3 / 2) < 1`. -/
+strictly less than `1` (bounded above by `4 * exp (-3 / 2) < 1`). -/
 private example :
     (𝔼 ξ : Fin 2 → Fin 4 → Bool,
       if ∃ i : Fin 4, syncStep (hebbianZeroDiag ξ) 0 (ξ 0) i ≠ ξ 0 i
-        then (1 : ℝ) else 0) ≤
-      (4 : ℝ) * Real.exp (-(3 : ℝ) / 2) := by
-  simpa using mprv_single_stability_prob_le (M := 2) (N := 4) (by norm_num) (by norm_num) false 0
+        then (1 : ℝ) else 0) < 1 := by
+  have h1 : (𝔼 ξ : Fin 2 → Fin 4 → Bool,
+      if ∃ i : Fin 4, syncStep (hebbianZeroDiag ξ) 0 (ξ 0) i ≠ ξ 0 i
+        then (1 : ℝ) else 0) ≤ (4 : ℝ) * Real.exp (-(3 : ℝ) / 2) := by
+    simpa using mprv_single_stability_prob_le (M := 2) (N := 4) (by norm_num) (by norm_num) false 0
+  have h2 : (4 : ℝ) * Real.exp (-(3 : ℝ) / 2) < 1 := by
+    have hgt : (4 : ℝ) < Real.exp ((3 : ℝ) / 2) := by
+      have h3 : (2 : ℝ) < Real.exp ((3 : ℝ) / 4) := by
+        have := Real.sum_le_exp_of_nonneg (x := (3 : ℝ) / 4) (by norm_num) 3
+        norm_num [Finset.sum_range_succ, Nat.factorial] at this
+        linarith
+      have hsq : (2 : ℝ) ^ 2 < Real.exp ((3 : ℝ) / 4) ^ 2 := by nlinarith
+      rw [← Real.exp_natCast_mul] at hsq
+      norm_num at hsq
+      linarith
+    rw [neg_div, Real.exp_neg]
+    have hexp_pos : 0 < Real.exp ((3 : ℝ) / 2) := Real.exp_pos _
+    rw [← div_eq_mul_inv, div_lt_one hexp_pos]
+    exact hgt
+  exact lt_of_le_of_lt h1 h2
 
 end Cslib.MachineLearning.Hopfield.Classical
