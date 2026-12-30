@@ -12,9 +12,7 @@ public import CslibFrontier.Probability.BinaryKL
 public import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import Mathlib.Data.Finset.Powerset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Exact Cramér–Chernoff upper tail for fair Rademacher sums
