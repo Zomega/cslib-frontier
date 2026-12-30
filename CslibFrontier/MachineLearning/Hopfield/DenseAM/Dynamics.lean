@@ -45,8 +45,9 @@ Vermet 2017):
 * `Cslib.MachineLearning.Hopfield.DenseAM.denseField_sq_eq`,
   `Cslib.MachineLearning.Hopfield.DenseAM.denseUpdate_sq_eq_updateAt`: exact reduction of
   `F(x) = x²` to zero-diagonal classical Hopfield dynamics.
-* `Cslib.MachineLearning.Hopfield.DenseAM.denseEnergy_flip_sub`: exact single-spin flip
-  energy-change identity for arbitrary `F : ℝ → ℝ`.
+* `Cslib.MachineLearning.Hopfield.DenseAM.denseField_eq_energy_sub`,
+  `Cslib.MachineLearning.Hopfield.DenseAM.denseEnergy_flip_sub`: exact flip-difference field and
+  single-spin flip energy-change identities for arbitrary `F : ℝ → ℝ`.
 * `Cslib.MachineLearning.Hopfield.DenseAM.denseEnergy_asyncStep_le`,
   `Cslib.MachineLearning.Hopfield.DenseAM.denseEnergy_asyncStep_lt_of_ne_zero`: Lyapunov descent.
 * `Cslib.MachineLearning.Hopfield.DenseAM.denseAsyncOrbit_terminates`: `< 2 ^ |ι|` flip bound
@@ -209,22 +210,6 @@ theorem denseEnergy_asyncStep_lt_of_ne_zero (F : ℝ → ℝ) (ξ : μ → ι �
   rw [denseAsyncStep_def, hb']
   linarith
 
-private def countFalse (σ : ι → Bool) : ℕ :=
-  (Finset.univ.filter fun j => σ j = false).card
-
-private theorem countFalse_lt_update_false {σ : ι → Bool} {i : ι} (hi : σ i = true) :
-    countFalse σ < countFalse (Function.update σ i false) := by
-  refine Finset.card_lt_card ⟨fun j hj => ?_, fun hsub => ?_⟩
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-    by_cases hji : j = i
-    · subst hji
-      simp
-    · rw [Function.update_of_ne hji]
-      exact hj
-  · have hi_mem : i ∈ Finset.univ.filter fun j => Function.update σ i false j = false := by simp
-    have hi_old := hsub hi_mem
-    simp [hi] at hi_old
-
 /-- Under any fair asynchronous schedule, the Krotov–Hopfield orbit makes strictly fewer than
 `2 ^ |ι|` flips and terminates at a fixed point `∀ i, denseUpdate F ξ σ* i = σ* i` (for any
 `F : ℝ → ℝ`). -/
@@ -245,15 +230,15 @@ theorem denseAsyncOrbit_terminates (F : ℝ → ℝ) (ξ : μ → ι → Bool)
         denseEnergy F ξ (asyncOrbit (denseAsyncStep F ξ) sched σ₀ t) ∨
       (denseEnergy F ξ (asyncOrbit (denseAsyncStep F ξ) sched σ₀ (t + 1)) =
         denseEnergy F ξ (asyncOrbit (denseAsyncStep F ξ) sched σ₀ t) ∧
-        countFalse (asyncOrbit (denseAsyncStep F ξ) sched σ₀ t) <
-          countFalse (asyncOrbit (denseAsyncStep F ξ) sched σ₀ (t + 1))) := by
+        countPos (asyncOrbit (denseAsyncStep F ξ) sched σ₀ t) <
+          countPos (asyncOrbit (denseAsyncStep F ξ) sched σ₀ (t + 1))) := by
     set σ := asyncOrbit (denseAsyncStep F ξ) sched σ₀ t
     set i := sched t
     rw [asyncOrbit_succ] at hflip ⊢
     change denseAsyncStep F ξ σ i ≠ σ at hflip
     change denseEnergy F ξ (denseAsyncStep F ξ σ i) < denseEnergy F ξ σ ∨
       (denseEnergy F ξ (denseAsyncStep F ξ σ i) = denseEnergy F ξ σ ∧
-        countFalse σ < countFalse (denseAsyncStep F ξ σ i))
+        countPos σ < countPos (denseAsyncStep F ξ σ i))
     by_cases h0 : denseField F ξ σ i = 0
     · rcases (denseEnergy_asyncStep_le F ξ σ i).lt_or_eq with hlt | heq
       · exact Or.inl hlt
@@ -266,14 +251,14 @@ theorem denseAsyncOrbit_terminates (F : ℝ → ℝ) (ξ : μ → ι → Bool)
           · exact (hflip (by simp [denseAsyncStep_def, hupd, hs])).elim
           · rfl
         rw [denseAsyncStep_def, hupd]
-        exact countFalse_lt_update_false hsi
+        exact countPos_lt_update_false hsi
     · exact Or.inl (denseEnergy_asyncStep_lt_of_ne_zero F ξ σ i hflip h0)
   refine ⟨fun T => ?_, ?_⟩
   · have hcard : Fintype.card (ι → Bool) = 2 ^ Fintype.card ι := by simp
     rw [← hcard]
-    exact card_filter_lt_of_lex_descent (denseEnergy F ξ) countFalse _ _
+    exact card_filter_lt_of_lex_descent (denseEnergy F ξ) countPos _ _
       (le_step_of_ne_descent _ _ _ hdesc) hdesc T
-  · obtain ⟨T₀, hconst⟩ := eventually_const_of_lex_descent (denseEnergy F ξ) countFalse _ hdesc
+  · obtain ⟨T₀, hconst⟩ := eventually_const_of_lex_descent (denseEnergy F ξ) countPos _ hdesc
     refine ⟨T₀, fun i => ?_, hconst⟩
     obtain ⟨t, ht, hst⟩ := hfair i T₀
     have h1 := congrFun (hconst (t + 1) (by omega)) i
