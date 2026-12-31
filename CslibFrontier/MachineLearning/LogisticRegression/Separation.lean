@@ -11,21 +11,15 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
 public import Mathlib.Analysis.Convex.Strict
 public import Mathlib.Data.Matrix.Mul
-import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Convex.SpecificFunctions.Deriv
-import Mathlib.Analysis.Normed.Group.Constructions
-import Mathlib.Analysis.Normed.Module.FiniteDimension
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FunProp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Push
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.MetricSpace.ProperSpace.Real
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Logistic Regression Separation, Albert–Anderson Characterization, and Konis LP
@@ -34,9 +28,8 @@ Formalizes the deterministic foundations for the existence and uniqueness of the
 likelihood estimate (MLE) in logistic regression, following Albert and Anderson
 [AlbertAnderson1984], Konis [Konis2007], and Candès and Sur [CandesSur2020, Sections 1.1 and 2.4]:
 
-* **Logistic log-likelihoods** (`logisticLoss`, `logisticNegLogLik`, `logisticLogLik`,
-  `logisticNegLogLikNoIntercept`, `logisticLogLikNoIntercept`), built on `Real.softplus` and
-  `Real.sigmoid`.
+* **Logistic log-likelihoods** (`logisticLoss`, `logisticLogLik`, `logisticLogLikNoIntercept`),
+  built on `Real.softplus` and `Real.sigmoid`.
 * **Albert–Anderson (1984) exact existence and uniqueness characterizations** (unconditional for
   all `n, p : ℕ`, including rank-deficient designs, both with and without intercept):
   an MLE exists iff `signedDesignSpan x y ∩ nonnegOrthant n = {0}`, and a unique MLE exists iff
@@ -185,26 +178,39 @@ section Definitions
 `∑ i, logisticLoss (y i * (b₀ + x i ⬝ᵥ b))`.
 Intended domain: binary labels `y i ∈ {-1, 1}` (evaluates the same formula for all `y`, returning
 `0` when `n = 0`). -/
-def logisticNegLogLik {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ)
+private def logisticNegLogLik {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ)
     (b₀ : ℝ) (b : Fin p → ℝ) : ℝ :=
   ∑ i : Fin n, logisticLoss (y i * (b₀ + x i ⬝ᵥ b))
 
-/-- Logistic log-likelihood with intercept: `ℓ(b₀, b) = -logisticNegLogLik x y b₀ b`. -/
+/-- Logistic log-likelihood with intercept:
+`ℓ(b₀, b) = -∑ i, logisticLoss (y i * (b₀ + x i ⬝ᵥ b))`. -/
 def logisticLogLik {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ)
     (b₀ : ℝ) (b : Fin p → ℝ) : ℝ :=
   -logisticNegLogLik x y b₀ b
 
+/-- Defining equation for `logisticLogLik`. -/
+theorem logisticLogLik_def {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ)
+    (b₀ : ℝ) (b : Fin p → ℝ) :
+    logisticLogLik x y b₀ b = -∑ i : Fin n, logisticLoss (y i * (b₀ + x i ⬝ᵥ b)) := by
+  rfl
+
 /-- Negative logistic log-likelihood without intercept:
 `∑ i, logisticLoss (y i * (x i ⬝ᵥ b))`. -/
-def logisticNegLogLikNoIntercept {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ)
+private def logisticNegLogLikNoIntercept {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ)
     (b : Fin p → ℝ) : ℝ :=
   ∑ i : Fin n, logisticLoss (y i * (x i ⬝ᵥ b))
 
 /-- Logistic log-likelihood without intercept:
-`ℓ(b) = -logisticNegLogLikNoIntercept x y b`. -/
+`ℓ(b) = -∑ i, logisticLoss (y i * (x i ⬝ᵥ b))`. -/
 def logisticLogLikNoIntercept {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ)
     (b : Fin p → ℝ) : ℝ :=
   -logisticNegLogLikNoIntercept x y b
+
+/-- Defining equation for `logisticLogLikNoIntercept`. -/
+theorem logisticLogLikNoIntercept_def {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ)
+    (b : Fin p → ℝ) :
+    logisticLogLikNoIntercept x y b = -∑ i : Fin n, logisticLoss (y i * (x i ⬝ᵥ b)) := by
+  rfl
 
 /-- For binary labels `y i ∈ {-1, 1}`, `logisticLogLik` equals the sum of log Bernoulli
 probabilities `∑ i, log ℙ(Y_i = y_i | x_i)`. -/
@@ -296,11 +302,27 @@ def signedDesignSpan {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → �
     Submodule ℝ (Fin n → ℝ) :=
   LinearMap.range (signedDesignMap x y)
 
+/-- Membership characterization for `signedDesignSpan`. -/
+theorem mem_signedDesignSpan {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ)
+    {u : Fin n → ℝ} :
+    u ∈ signedDesignSpan x y ↔ ∃ b₀ : ℝ, ∃ b : Fin p → ℝ, ∀ i : Fin n,
+      y i * (b₀ + x i ⬝ᵥ b) = u i := by
+  simp only [signedDesignSpan, LinearMap.mem_range, signedDesignMap, LinearMap.coe_mk,
+    AddHom.coe_mk, Prod.exists, funext_iff]
+
 /-- Linear subspace of signed margin vectors without intercept
 `{i ↦ y i * (x i ⬝ᵥ b) | b ∈ ℝᵖ}`. -/
 def signedDesignSpanNoIntercept {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ) :
     Submodule ℝ (Fin n → ℝ) :=
   LinearMap.range (signedDesignMapNoIntercept x y)
+
+/-- Membership characterization for `signedDesignSpanNoIntercept`. -/
+theorem mem_signedDesignSpanNoIntercept {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ)
+    {u : Fin n → ℝ} :
+    u ∈ signedDesignSpanNoIntercept x y ↔ ∃ b : Fin p → ℝ, ∀ i : Fin n,
+      y i * (x i ⬝ᵥ b) = u i := by
+  simp only [signedDesignSpanNoIntercept, LinearMap.mem_range, signedDesignMapNoIntercept,
+    LinearMap.coe_mk, AddHom.coe_mk, funext_iff]
 
 end Definitions
 
@@ -671,6 +693,13 @@ def konisLPValue {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ) :
   sSup ((fun θ : ℝ × (Fin p → ℝ) => ∑ i : Fin n, y i * (θ.1 + x i ⬝ᵥ θ.2)) ''
     konisFeasible x y)
 
+/-- Defining equation for `konisLPValue`. -/
+theorem konisLPValue_def {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ) :
+    konisLPValue x y =
+      sSup ((fun θ : ℝ × (Fin p → ℝ) => ∑ i : Fin n, y i * (θ.1 + x i ⬝ᵥ θ.2)) ''
+        konisFeasible x y) := by
+  rfl
+
 /-- `konisFeasible x y` is compact. -/
 theorem isCompact_konisFeasible {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ) :
     IsCompact (konisFeasible x y) := by
@@ -693,7 +722,8 @@ theorem isCompact_konisFeasible {n p : ℕ} (x : Fin n → Fin p → ℝ) (y : F
 theorem exists_mem_konisFeasible_eq_konisLPValue {n p : ℕ}
     (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ) :
     ∃ θ ∈ konisFeasible x y,
-      ∑ i : Fin n, y i * (θ.1 + x i ⬝ᵥ θ.2) = konisLPValue x y := by
+      (∑ i : Fin n, y i * (θ.1 + x i ⬝ᵥ θ.2) = konisLPValue x y) ∧
+      ∀ θ' ∈ konisFeasible x y, ∑ i : Fin n, y i * (θ'.1 + x i ⬝ᵥ θ'.2) ≤ konisLPValue x y := by
   let f : ℝ × (Fin p → ℝ) → ℝ := fun θ => ∑ i : Fin n, y i * (θ.1 + x i ⬝ᵥ θ.2)
   have hf : Continuous f := by
     dsimp only [f]
@@ -702,12 +732,13 @@ theorem exists_mem_konisFeasible_eq_konisLPValue {n p : ℕ}
   have hne : (konisFeasible x y).Nonempty :=
     ⟨(0, 0), fun _ => by simp, by norm_num, fun _ => by norm_num⟩
   obtain ⟨θ, hθ, hmax⟩ := (isCompact_konisFeasible x y).exists_isMaxOn hne hf.continuousOn
-  refine ⟨θ, hθ, le_antisymm ?_ ?_⟩
-  · exact le_csSup ((isCompact_konisFeasible x y).image_of_continuousOn hf.continuousOn).bddAbove
-      ⟨θ, hθ, rfl⟩
-  · exact csSup_le (hne.image f) (by
+  have heq : f θ = konisLPValue x y := le_antisymm
+    (le_csSup ((isCompact_konisFeasible x y).image_of_continuousOn hf.continuousOn).bddAbove
+      ⟨θ, hθ, rfl⟩)
+    (csSup_le (hne.image f) (by
       rintro _ ⟨θ', hθ', rfl⟩
-      exact hmax hθ')
+      exact hmax hθ'))
+  exact ⟨θ, hθ, heq, fun θ' hθ' => heq ▸ hmax hθ'⟩
 
 private theorem konisFeasible_unit_smul {n p : ℕ} {x : Fin n → Fin p → ℝ} {y : Fin n → ℝ}
     {θ : ℝ × (Fin p → ℝ)} (hθ_ne : θ ≠ 0)
@@ -766,7 +797,7 @@ theorem not_hasLogisticMLE_iff_konisLPValue_pos {n p : ℕ}
       lt_of_lt_of_le hi₀ (Finset.single_le_sum (fun i _ => hθ'_feas.1 i) (Finset.mem_univ i₀))
     exact lt_of_lt_of_le hfp (le_csSup hba ⟨‖θ‖⁻¹ • θ, hθ'_feas, rfl⟩)
   · intro hpos
-    obtain ⟨⟨b₀, b⟩, hfeas, heq⟩ := exists_mem_konisFeasible_eq_konisLPValue x y
+    obtain ⟨⟨b₀, b⟩, hfeas, heq, _⟩ := exists_mem_konisFeasible_eq_konisLPValue x y
     refine ⟨b₀, b, hfeas.1, ?_⟩
     by_contra hall
     push Not at hall
@@ -779,7 +810,7 @@ theorem hasLogisticMLE_iff_konisLPValue_eq_zero {n p : ℕ}
     (x : Fin n → Fin p → ℝ) (y : Fin n → ℝ) :
     HasLogisticMLE x y ↔ konisLPValue x y = 0 := by
   have hnn : 0 ≤ konisLPValue x y := by
-    obtain ⟨θ, hθ, heq⟩ := exists_mem_konisFeasible_eq_konisLPValue x y
+    obtain ⟨θ, hθ, heq, _⟩ := exists_mem_konisFeasible_eq_konisLPValue x y
     rw [← heq]
     exact Finset.sum_nonneg fun i _ => hθ.1 i
   have h := not_iff_not.mpr (not_hasLogisticMLE_iff_konisLPValue_pos x y)
