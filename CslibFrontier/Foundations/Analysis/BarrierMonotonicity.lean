@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Calculus.Deriv.Basic
-public import Mathlib.Topology.Order.Basic
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Slope
+import Mathlib.Topology.Order.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -64,7 +64,7 @@ private theorem le_zero_of_hasDerivAt_barrier_cross {f g bar : ℝ → ℝ} {t�
 function `g` with `g t* = f t*` and nonnegative derivative at `t*`, then `f t₀ ≤ f T`. -/
 theorem le_of_barrier_deriv_nonneg {f : ℝ → ℝ} (hf : Continuous f) {t₀ T : ℝ}
     (ht₀T : t₀ ≤ T) (hf0 : 0 < f t₀)
-    (hbar : ∀ tstar ε : ℝ, t₀ < tstar → 0 < ε →
+    (hbar : ∀ tstar ε : ℝ, t₀ < tstar → tstar ≤ T → 0 < ε →
       (∀ s ∈ Ico t₀ tstar, f t₀ - ε * (1 + (s - t₀)) < f s) →
       f tstar = f t₀ - ε * (1 + (tstar - t₀)) →
       0 < f tstar →
@@ -124,7 +124,7 @@ theorem le_of_barrier_deriv_nonneg {f : ℝ → ℝ} (hf : Continuous f) {t₀ T
       linarith [hbefore s ⟨hs.left.le, hs.right⟩]
     linarith
   obtain ⟨g, d, hd_nn, hg_deriv, hg_eq, hg_ge⟩ :=
-    hbar tstar ε htstar_gt hε_pos hbefore hftstar_eq (hftstar_eq ▸ hbar_pos)
+    hbar tstar ε htstar_gt htstar_mem.left.right hε_pos hbefore hftstar_eq (hftstar_eq ▸ hbar_pos)
   have hbar_deriv : HasDerivAt bar (-ε) tstar := by
     simpa using ((((hasDerivAt_id tstar).sub_const t₀).const_add 1).const_mul ε).const_sub (f t₀)
   have hslope := le_zero_of_hasDerivAt_barrier_cross htstar_gt hg_deriv hbar_deriv
@@ -145,7 +145,7 @@ theorem monotoneOn_Ici_of_barrier_deriv_nonneg {f : ℝ → ℝ} (hf : Continuou
     MonotoneOn f (Ici 0) := by
   intro t₁ ht₁ t₂ _ ht₁₂
   have hf1 : 0 < f t₁ := lt_of_lt_of_le hf0
-    (le_of_barrier_deriv_nonneg hf ht₁ hf0 fun tstar ε => hbar 0 tstar ε le_rfl)
-  exact le_of_barrier_deriv_nonneg hf ht₁₂ hf1 fun tstar ε => hbar t₁ tstar ε ht₁
+    (le_of_barrier_deriv_nonneg hf ht₁ hf0 fun tstar ε ht _ => hbar 0 tstar ε le_rfl ht)
+  exact le_of_barrier_deriv_nonneg hf ht₁₂ hf1 fun tstar ε ht _ => hbar t₁ tstar ε ht₁ ht
 
 end Cslib.ForMathlib
