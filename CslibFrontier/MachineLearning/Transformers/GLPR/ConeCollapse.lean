@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.MachineLearning.Transformers.GLPR.Energy
+public import CslibFrontier.MachineLearning.Transformers.GLPR.Consensus
 public import CslibFrontier.Foundations.Probability.Wendel
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import CslibFrontier.Foundations.Analysis.BarrierMonotonicity
@@ -33,12 +33,12 @@ probabilistic consequences for spherical self-attention (SA and USA), following 
 Letrouit, Polyanskiy, and Rigollet [Geshkovski2025] and Wendel [Wendel1962] (no specific theorem
 numbers or locators claimed):
 
-* **Hemisphere barrier (`minCorr`):** `hemisphere_minimizer_inner_ge` and
-  `hemisphere_minCorr_monotoneOn` establish monotonicity of the minimum hemisphere correlation.
 * **Exponential cone collapse:** `weighted_sphere_cone_collapse_tendsto`,
   `weighted_sphere_limit_mem_cone`, `weighted_sphere_exp_rate_of_pos_minCorr`, and
   `weighted_sphere_cone_collapse` prove exponential convergence to a single unit vector in the
-  closed convex cone of the tokens, specialized to `sa_cone_collapse` and `usa_cone_collapse`.
+  closed convex cone of the tokens (building on `minCorr` and `hemisphere_minCorr_monotoneOn` from
+  `CslibFrontier/MachineLearning/Transformers/GLPR/Consensus.lean`), specialized to
+  `sa_cone_collapse` and `usa_cone_collapse`.
 * **High-dimensional clustering & Wendel bound:** `sa_ae_exponential_clustering_of_le` and
   `usa_ae_exponential_clustering_of_le` establish a.s. exponential clustering for `1 ≤ n ≤ d`,
   while `wendelProb_le_sa_clustering_prob` and `wendelProb_le_usa_clustering_prob` lower-bound
@@ -61,25 +61,7 @@ open scoped ENNReal RealInnerProductSpace BigOperators Topology
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 variable {ι : Type*} [Fintype ι]
 
-/-! ### Minimum hemisphere correlation and finite-minimum barrier -/
-
-/-- Minimum correlation `min_i ⟪x i, u⟫` of a nonempty finite token configuration `x` with `u`. -/
-def minCorr [Nonempty ι] (u : E) (x : ι → E) : ℝ :=
-  Finset.univ.inf' Finset.univ_nonempty (fun i => ⟪x i, u⟫)
-
-/-- Defining formula for `minCorr`. -/
-theorem minCorr_def [Nonempty ι] (u : E) (x : ι → E) :
-    minCorr u x = Finset.univ.inf' Finset.univ_nonempty (fun i => ⟪x i, u⟫) := by
-  rw [minCorr]
-
-private theorem minCorr_le [Nonempty ι] (u : E) (x : ι → E) (i : ι) :
-    minCorr u x ≤ ⟪x i, u⟫ := by
-  rw [minCorr_def]
-  exact Finset.inf'_le (fun j => ⟪x j, u⟫) (Finset.mem_univ i)
-
-private theorem lt_minCorr_iff [Nonempty ι] (u : E) (x : ι → E) (c : ℝ) :
-    c < minCorr u x ↔ ∀ i : ι, c < ⟪x i, u⟫ := by
-  simp only [minCorr_def, Finset.lt_inf'_iff, Finset.mem_univ, forall_const]
+/-! ### Hemisphere helpers -/
 
 private theorem minCorr_le_one [Nonempty ι] {u : E} (hu : ‖u‖ = 1)
     {x : ι → E} (hx : ∀ i, ‖x i‖ = 1) :
@@ -91,108 +73,6 @@ private theorem norm_sub_sq_of_unit {u v : E} (hu : ‖u‖ = 1) (hv : ‖v‖ =
     ‖u - v‖ ^ 2 = 2 * (1 - ⟪u, v⟫) := by
   rw [norm_sub_sq_real, hu, hv]
   ring
-
-/-- **Algebraic minimizer inequality:** for unit-sphere tokens `x : ι → E` and weights
-`a j ≥ a_min ≥ 0`, at any minimizer `i` of `⟪x j, u⟫` with `0 ≤ c₀ ≤ ⟪x i, u⟫`,
-`a_min * (c₀ / 2) * ‖x i - x k‖ ^ 2 ≤ ⟪sphereProj (x i) (∑ j, a j • x j), u⟫`. -/
-theorem hemisphere_minimizer_inner_ge {x : ι → E} (hx : ∀ j, ‖x j‖ = 1)
-    {u : E} {a : ι → ℝ} {a_min c₀ : ℝ}
-    (ha_nn : 0 ≤ a_min) (ha : ∀ j, a_min ≤ a j)
-    {i : ι} (hmin : ∀ j, ⟪x i, u⟫ ≤ ⟪x j, u⟫)
-    (hc₀_nn : 0 ≤ c₀) (hc₀ : c₀ ≤ ⟪x i, u⟫) (k : ι) :
-    a_min * (c₀ / 2) * ‖x i - x k‖ ^ 2 ≤
-      ⟪sphereProj (x i) (∑ j : ι, a j • x j), u⟫ := by
-  have hexpand : ⟪sphereProj (x i) (∑ j : ι, a j • x j), u⟫ =
-      ∑ j : ι, a j * ((⟪x j, u⟫ - ⟪x i, u⟫) + (1 - ⟪x i, x j⟫) * ⟪x i, u⟫) := by
-    simp only [sphereProj, inner_sub_left, real_inner_smul_left, sum_inner, inner_sum,
-      real_inner_smul_right, Finset.sum_mul, ← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun j _ => by ring
-  have hterm (j : ι) : a_min * (c₀ / 2) * ‖x i - x j‖ ^ 2 ≤
-      a j * ((⟪x j, u⟫ - ⟪x i, u⟫) + (1 - ⟪x i, x j⟫) * ⟪x i, u⟫) := by
-    have hsq : 1 - ⟪x i, x j⟫ = ‖x i - x j‖ ^ 2 / 2 := by
-      linarith [norm_sub_sq_of_unit (hx i) (hx j)]
-    rw [hsq]
-    have hdiff_nn : 0 ≤ ⟪x j, u⟫ - ⟪x i, u⟫ := sub_nonneg.mpr (hmin j)
-    have hsq_nn : 0 ≤ ‖x i - x j‖ ^ 2 / 2 := by positivity
-    have hin : (c₀ / 2) * ‖x i - x j‖ ^ 2 ≤
-        (⟪x j, u⟫ - ⟪x i, u⟫) + ‖x i - x j‖ ^ 2 / 2 * ⟪x i, u⟫ := by
-      nlinarith
-    have hmul := mul_le_mul (ha j) hin (by positivity) (ha_nn.trans (ha j))
-    linarith
-  rw [hexpand]
-  refine (hterm k).trans ?_
-  exact Finset.single_le_sum
-    (fun j _ => (by positivity : 0 ≤ a_min * (c₀ / 2) * ‖x i - x j‖ ^ 2).trans (hterm j))
-    (Finset.mem_univ k)
-
-private theorem hemisphere_minCorr_le_of_pos [Nonempty ι] {u : E}
-    {x : ℝ → ι → E} {a : ℝ → ι → ι → ℝ}
-    (hunit : ∀ t i, ‖x t i‖ = 1) (ha : ∀ t i j, 0 ≤ a t i j)
-    (hx : ∀ t i, HasDerivAt (fun s => x s i)
-      (sphereProj (x t i) (∑ j : ι, a t i j • x t j)) t)
-    {t₀ t₁ : ℝ} (hle : t₀ ≤ t₁) (hpos : 0 < minCorr u (x t₀)) :
-    minCorr u (x t₀) ≤ minCorr u (x t₁) := by
-  have hd (i : ι) (s : ℝ) : HasDerivAt (fun τ => ⟪x τ i, u⟫)
-      ⟪sphereProj (x s i) (∑ j : ι, a s i j • x s j), u⟫ s := by
-    simpa only [inner_zero_right, zero_add] using (hx s i).inner ℝ (hasDerivAt_const s u)
-  have hm_cont : Continuous (fun s => minCorr u (x s)) := by
-    simp only [minCorr_def]
-    exact continuous_finset_inf' Finset.univ_nonempty fun i _ =>
-      (show Differentiable ℝ (fun s => ⟪x s i, u⟫) from
-        fun s => (hd i s).differentiableAt).continuous
-  have hstep_on (b : ℝ) (hb : t₀ ≤ b) (hnn : ∀ s ∈ Icc t₀ b, 0 ≤ minCorr u (x s)) :
-      minCorr u (x t₀) ≤ minCorr u (x b) := by
-    have h := fin_inf'_le_of_deriv_nonneg (f := fun i s => ⟪x s i, u⟫) hb
-      (fun i s _ => hd i s) fun s hs i hi => by
-        have := hemisphere_minimizer_inner_ge (hunit s) le_rfl (ha s i) hi le_rfl
-          ((hnn s hs).trans (minCorr_le u (x s) i)) i
-        simpa only [zero_mul] using this
-    simpa only [minCorr_def] using h
-  refine hstep_on t₁ hle ?_
-  by_contra hneg
-  push Not at hneg
-  obtain ⟨s₁, hs₁, hs₁_lt⟩ := hneg
-  let S : Set ℝ := Icc t₀ t₁ ∩ {s | minCorr u (x s) ≤ 0}
-  have hS_cl : IsClosed S := isClosed_Icc.inter (isClosed_le hm_cont continuous_const)
-  have hS_bdd : BddBelow S := ⟨t₀, fun s hs => hs.1.1⟩
-  let s₀ : ℝ := sInf S
-  have hs₀_mem : s₀ ∈ S := hS_cl.csInf_mem ⟨s₁, hs₁, hs₁_lt.le⟩ hS_bdd
-  have hs₀_gt : t₀ < s₀ := by
-    rcases lt_or_eq_of_le hs₀_mem.1.1 with h | h
-    · exact h
-    · exfalso
-      have hle0 : minCorr u (x s₀) ≤ 0 := hs₀_mem.2
-      rw [← h] at hle0
-      linarith
-  have hnn₀ : ∀ s ∈ Icc t₀ s₀, 0 ≤ minCorr u (x s) := by
-    intro s hs
-    rcases lt_or_eq_of_le hs.2 with hlt | rfl
-    · by_contra hle'
-      push Not at hle'
-      exact not_le_of_gt hlt (csInf_le hS_bdd ⟨⟨hs.1, hlt.le.trans hs₀_mem.1.2⟩, hle'.le⟩)
-    · refine ge_of_tendsto ((hm_cont.tendsto s₀).mono_left (nhdsWithin_le_nhds (s := Iio s₀))) ?_
-      filter_upwards [Ioo_mem_nhdsLT hs₀_gt] with τ hτ
-      by_contra hle'
-      push Not at hle'
-      exact not_le_of_gt hτ.2 (csInf_le hS_bdd ⟨⟨hτ.1.le, hτ.2.le.trans hs₀_mem.1.2⟩, hle'.le⟩)
-  have hle0 : minCorr u (x s₀) ≤ 0 := hs₀_mem.2
-  linarith [hstep_on s₀ hs₀_mem.1.1 hnn₀]
-
-/-- **Monotonicity of the minimum hemisphere correlation:** for any nonnegative-weight spherical
-flow `x_i'(t) = P_{x_i}(∑_j a_{ij}(t) x_j)` starting in the open hemisphere `{z | 0 < ⟪z, u⟫}`,
-the function `t ↦ minCorr u (x t)` is monotone nondecreasing on `[0, ∞)`. -/
-theorem hemisphere_minCorr_monotoneOn [Nonempty ι] {u : E}
-    {x : ℝ → ι → E} {a : ℝ → ι → ι → ℝ}
-    (hunit : ∀ t i, ‖x t i‖ = 1) (ha : ∀ t i j, 0 ≤ a t i j)
-    (hx : ∀ t i, HasDerivAt (fun s => x s i)
-      (sphereProj (x t i) (∑ j : ι, a t i j • x t j)) t)
-    (hpos0 : ∀ i, 0 < ⟪x 0 i, u⟫) :
-    MonotoneOn (fun t => minCorr u (x t)) (Ici 0) := by
-  have h0 : 0 < minCorr u (x 0) := (lt_minCorr_iff u (x 0) 0).mpr hpos0
-  intro t₁ ht₁ t₂ _ ht₁₂
-  have h1 : 0 < minCorr u (x t₁) :=
-    h0.trans_le (hemisphere_minCorr_le_of_pos hunit ha hx ht₁ h0)
-  exact hemisphere_minCorr_le_of_pos hunit ha hx ht₁₂ h1
 
 private theorem shifted_minCorr_monotoneOn [Nonempty ι] {u : E}
     {x : ℝ → ι → E} {a : ℝ → ι → ι → ℝ}
