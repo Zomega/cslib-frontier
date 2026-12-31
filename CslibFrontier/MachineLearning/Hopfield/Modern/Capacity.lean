@@ -375,6 +375,66 @@ private theorem sphericalMarginal_Ioi_cos_pi_eq_one {d : ℕ} (hd : 2 ≤ d) :
     ← measure_add_measure_compl (μ := sphericalMarginal d) (s := Ioi (-1 : ℝ))
       measurableSet_Ioi, hcompl, add_zero]
 
+private theorem sphericalMarginal_Ioi_cos_le_of_le_pi {d : ℕ} (hd : 2 ≤ d)
+    {φ : ℝ} (hφ0 : 0 ≤ φ) (hφpi : φ ≤ Real.pi) :
+    sphericalMarginal d (Ioi (Real.cos φ)) ≤
+      ENNReal.ofReal (sphereCapKappa (d - 1) * φ ^ (d - 1)) := by
+  have hZ : 0 < sphericalMarginalNorm d := sphericalMarginalNorm_pos hd
+  have hinj : InjOn Real.cos (Ioo 0 φ) :=
+    Real.strictAntiOn_cos.injOn.mono
+      (show Ioo 0 φ ⊆ Icc 0 Real.pi from fun _ ht => ⟨ht.1.le, ht.2.le.trans hφpi⟩)
+  have hderiv : ∀ t ∈ Ioo 0 φ, HasDerivWithinAt Real.cos (-Real.sin t) (Ioo 0 φ) t :=
+    fun t _ => (Real.hasDerivAt_cos t).hasDerivWithinAt
+  rw [sphericalMarginal_Ioi_cos_eq, ← cos_image_Ioo hφ0 hφpi,
+    lintegral_image_eq_lintegral_abs_deriv_mul measurableSet_Ioo hderiv hinj]
+  have hpt : ∀ t ∈ Ioo 0 φ,
+      ENNReal.ofReal |-Real.sin t| *
+          ENNReal.ofReal ((sphericalMarginalNorm d)⁻¹ *
+            (1 - Real.cos t ^ 2) ^ (((d : ℝ) - 3) / 2)) ≤
+        ENNReal.ofReal ((sphericalMarginalNorm d)⁻¹ * t ^ (d - 2)) := fun t ht => by
+    have hsin_pos : 0 < Real.sin t := Real.sin_pos_of_pos_of_lt_pi ht.1 (ht.2.trans_le hφpi)
+    rw [abs_neg, abs_of_pos hsin_pos, ← ENNReal.ofReal_mul hsin_pos.le]
+    refine ENNReal.ofReal_le_ofReal ?_
+    have h1cos : 1 - Real.cos t ^ 2 = Real.sin t ^ 2 := by linarith [Real.sin_sq_add_cos_sq t]
+    have hd2r : ((2 : ℕ) : ℝ) * (((d : ℝ) - 3) / 2) + 1 = ((d - 2 : ℕ) : ℝ) := by
+      rw [Nat.cast_sub hd]
+      push_cast
+      ring
+    have hpow : Real.sin t * (Real.sin t ^ 2) ^ (((d : ℝ) - 3) / 2) = Real.sin t ^ (d - 2) := by
+      rw [← Real.rpow_natCast (Real.sin t) 2, ← Real.rpow_mul hsin_pos.le, mul_comm,
+        ← Real.rpow_add_one hsin_pos.ne', hd2r, Real.rpow_natCast]
+    rw [h1cos, mul_left_comm, hpow]
+    exact mul_le_mul_of_nonneg_left
+      (pow_le_pow_left₀ hsin_pos.le (Real.sin_le ht.1.le) (d - 2)) (inv_nonneg.mpr hZ.le)
+  refine (setLIntegral_mono_ae' measurableSet_Ioo (Eventually.of_forall hpt)).trans_eq ?_
+  have hint : IntegrableOn (fun t : ℝ => (sphericalMarginalNorm d)⁻¹ * t ^ (d - 2)) (Ioo 0 φ) :=
+    ((continuous_const.mul (continuous_pow (d - 2))).continuousOn.integrableOn_Icc).mono_set
+      Ioo_subset_Icc_self
+  rw [← ofReal_integral_eq_lintegral_ofReal hint
+    (ae_restrict_of_forall_mem measurableSet_Ioo fun t ht =>
+      mul_nonneg (inv_nonneg.mpr hZ.le) (pow_nonneg ht.1.le _))]
+  congr 1
+  have hd2r' : ((d - 2 : ℕ) : ℝ) + 1 = (d : ℝ) - 1 := by
+    rw [Nat.cast_sub hd]
+    push_cast
+    ring
+  rw [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le hφ0,
+    intervalIntegral.integral_const_mul, integral_pow, show d - 2 + 1 = d - 1 by omega,
+    zero_pow (by omega : d - 1 ≠ 0), sub_zero, hd2r',
+    sphereCapKappa_eq_inv_sphericalMarginalNorm hd]
+  ring
+
+private theorem one_le_ofReal_sphereCapKappa_mul_pow {d : ℕ} (hd : 2 ≤ d)
+    {θ : ℝ} (hθpi : Real.pi ≤ θ) :
+    (1 : ℝ≥0∞) ≤ ENNReal.ofReal (sphereCapKappa (d - 1) * θ ^ (d - 1)) := by
+  calc (1 : ℝ≥0∞) = sphericalMarginal d (Ioi (Real.cos Real.pi)) :=
+        (sphericalMarginal_Ioi_cos_pi_eq_one hd).symm
+    _ ≤ ENNReal.ofReal (sphereCapKappa (d - 1) * Real.pi ^ (d - 1)) :=
+        sphericalMarginal_Ioi_cos_le_of_le_pi hd Real.pi_pos.le le_rfl
+    _ ≤ ENNReal.ofReal (sphereCapKappa (d - 1) * θ ^ (d - 1)) :=
+        ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_left
+          (pow_le_pow_left₀ Real.pi_pos.le hθpi (d - 1)) (sphereCapKappa_pos (by omega)).le)
+
 /-- Non-asymptotic spherical-cap upper bound on the 1D marginal `sphericalMarginal d` for `d ≥ 2`
 and all `0 ≤ θ`:
 `sphericalMarginal d (Ioi (cos θ)) ≤ ENNReal.ofReal (sphereCapKappa (d - 1) * θ ^ (d - 1))`. -/
@@ -382,74 +442,10 @@ theorem sphericalMarginal_Ioi_cos_le {d : ℕ} (hd : 2 ≤ d) {θ : ℝ} (hθ0 :
     sphericalMarginal d (Ioi (Real.cos θ)) ≤
       ENNReal.ofReal (sphereCapKappa (d - 1) * θ ^ (d - 1)) := by
   have : IsProbabilityMeasure (sphericalMarginal d) := sphericalMarginal_isProbabilityMeasure hd
-  have hle : ∀ {φ : ℝ}, 0 ≤ φ → φ ≤ Real.pi →
-      sphericalMarginal d (Ioi (Real.cos φ)) ≤
-        ENNReal.ofReal (sphereCapKappa (d - 1) * φ ^ (d - 1)) := by
-    intro φ hφ0 hφpi
-    have hZ : 0 < sphericalMarginalNorm d := sphericalMarginalNorm_pos hd
-    have hinj : InjOn Real.cos (Ioo 0 φ) :=
-      Real.strictAntiOn_cos.injOn.mono
-        (show Ioo 0 φ ⊆ Icc 0 Real.pi from fun t ht => ⟨ht.1.le, ht.2.le.trans hφpi⟩)
-    have hderiv : ∀ t ∈ Ioo 0 φ, HasDerivWithinAt Real.cos (-Real.sin t) (Ioo 0 φ) t :=
-      fun t _ => (Real.hasDerivAt_cos t).hasDerivWithinAt
-    rw [sphericalMarginal_Ioi_cos_eq, ← cos_image_Ioo hφ0 hφpi,
-      lintegral_image_eq_lintegral_abs_deriv_mul measurableSet_Ioo hderiv hinj]
-    have hpt : ∀ t ∈ Ioo 0 φ,
-        ENNReal.ofReal |-Real.sin t| *
-            ENNReal.ofReal ((sphericalMarginalNorm d)⁻¹ *
-              (1 - Real.cos t ^ 2) ^ (((d : ℝ) - 3) / 2)) ≤
-          ENNReal.ofReal ((sphericalMarginalNorm d)⁻¹ * t ^ (d - 2)) := by
-      intro t ht
-      have hsin_pos : 0 < Real.sin t := Real.sin_pos_of_pos_of_lt_pi ht.1 (ht.2.trans_le hφpi)
-      rw [abs_neg, abs_of_pos hsin_pos, ← ENNReal.ofReal_mul hsin_pos.le]
-      refine ENNReal.ofReal_le_ofReal ?_
-      have h1cos : 1 - Real.cos t ^ 2 = Real.sin t ^ 2 := by linarith [Real.sin_sq_add_cos_sq t]
-      have hpow : Real.sin t * (Real.sin t ^ 2) ^ (((d : ℝ) - 3) / 2) =
-          Real.sin t ^ (d - 2) := by
-        rw [← Real.rpow_natCast (Real.sin t) 2, ← Real.rpow_mul hsin_pos.le,
-          ← Real.rpow_natCast (Real.sin t) (d - 2)]
-        conv_lhs =>
-          lhs
-          rw [← Real.rpow_one (Real.sin t)]
-        rw [← Real.rpow_add hsin_pos]
-        congr 1
-        rw [Nat.cast_sub hd]
-        push_cast
-        ring
-      rw [h1cos, mul_left_comm, hpow]
-      exact mul_le_mul_of_nonneg_left
-        (pow_le_pow_left₀ hsin_pos.le (Real.sin_le ht.1.le) (d - 2)) (inv_nonneg.mpr hZ.le)
-    refine (setLIntegral_mono_ae' measurableSet_Ioo (Eventually.of_forall hpt)).trans_eq ?_
-    have hint : IntegrableOn (fun t : ℝ => (sphericalMarginalNorm d)⁻¹ * t ^ (d - 2)) (Ioo 0 φ) :=
-      ((continuous_const.mul (continuous_pow (d - 2))).continuousOn.integrableOn_Icc).mono_set
-        Ioo_subset_Icc_self
-    rw [← ofReal_integral_eq_lintegral_ofReal hint
-      (ae_restrict_of_forall_mem measurableSet_Ioo fun t ht =>
-        mul_nonneg (inv_nonneg.mpr hZ.le) (pow_nonneg ht.1.le _))]
-    congr 1
-    rw [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le hφ0,
-      intervalIntegral.integral_const_mul, integral_pow]
-    have hd2 : d - 2 + 1 = d - 1 := by omega
-    have hd2r : ((d - 2 : ℕ) : ℝ) + 1 = (d : ℝ) - 1 := by
-      rw [Nat.cast_sub hd]
-      push_cast
-      ring
-    rw [hd2, zero_pow (by omega : d - 1 ≠ 0), sub_zero, hd2r,
-      sphereCapKappa_eq_inv_sphericalMarginalNorm hd]
-    ring
   by_cases hθpi : θ ≤ Real.pi
-  · exact hle hθ0 hθpi
-  · push Not at hθpi
-    calc sphericalMarginal d (Ioi (Real.cos θ))
-        ≤ sphericalMarginal d univ := measure_mono (subset_univ _)
-      _ = 1 := measure_univ
-      _ = sphericalMarginal d (Ioi (Real.cos Real.pi)) :=
-          (sphericalMarginal_Ioi_cos_pi_eq_one hd).symm
-      _ ≤ ENNReal.ofReal (sphereCapKappa (d - 1) * Real.pi ^ (d - 1)) := hle Real.pi_pos.le le_rfl
-      _ ≤ ENNReal.ofReal (sphereCapKappa (d - 1) * θ ^ (d - 1)) :=
-          ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_left
-            (pow_le_pow_left₀ Real.pi_pos.le hθpi.le (d - 1))
-            (sphereCapKappa_pos (by omega)).le)
+  · exact sphericalMarginal_Ioi_cos_le_of_le_pi hd hθ0 hθpi
+  · exact ((measure_mono (subset_univ _)).trans_eq measure_univ).trans
+      (one_le_ofReal_sphereCapKappa_mul_pow hd (not_le.mp hθpi).le)
 
 /-- Spherical-cap bound for `sphereMeasure d` (`d ≥ 2`, `‖e‖ = 1`, all `θ ≥ 0`):
 `sphereMeasure d {x | arccos ⟪x, e⟫ < θ} ≤ ENNReal.ofReal (sphereCapKappa (d - 1) * θ ^ (d - 1))`.
@@ -490,18 +486,8 @@ theorem sphereMeasure_cap_le {d : ℕ} (hd : 2 ≤ d)
           rw [sphericalMarginal_compl_Ioo d, add_zero]
       _ ≤ ENNReal.ofReal (sphereCapKappa (d - 1) * θ ^ (d - 1)) :=
           sphericalMarginal_Ioi_cos_le hd hθ
-  · push Not at hθpi
-    calc sphereMeasure d {x | Real.arccos ⟪x, e⟫ < θ}
-        ≤ sphereMeasure d univ := measure_mono (subset_univ _)
-      _ = 1 := measure_univ
-      _ = sphericalMarginal d (Ioi (Real.cos Real.pi)) :=
-          (sphericalMarginal_Ioi_cos_pi_eq_one hd).symm
-      _ ≤ ENNReal.ofReal (sphereCapKappa (d - 1) * Real.pi ^ (d - 1)) :=
-          sphericalMarginal_Ioi_cos_le hd Real.pi_pos.le
-      _ ≤ ENNReal.ofReal (sphereCapKappa (d - 1) * θ ^ (d - 1)) :=
-          ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_left
-            (pow_le_pow_left₀ Real.pi_pos.le hθpi.le (d - 1))
-            (sphereCapKappa_pos (by omega)).le)
+  · exact ((measure_mono (subset_univ _)).trans_eq measure_univ).trans
+      (one_le_ofReal_sphereCapKappa_mul_pow hd (not_le.mp hθpi).le)
 
 private theorem measurePreserving_pi_pair {α : Type*} [MeasurableSpace α] {μ : Measure α}
     [IsProbabilityMeasure μ] {N : ℕ} {i j : Fin N} (hij : i ≠ j) :
@@ -852,49 +838,6 @@ private theorem pi_sphereMeasure_exists_norm_ne_one {d N : ℕ} (hd : 1 ≤ d) :
   rw [hset, hmp.measure_preimage Metric.isClosed_sphere.measurableSet.compl.nullMeasurableSet]
   exact sphereMeasure_compl_sphere hd
 
-private theorem storage_capacity_threshold_le {d N : ℕ} (hd : 2 ≤ d) (hN : 2 ≤ N)
-    {β K p : ℝ} (hβ : 0 < β) (hK : 0 < K) (hp0 : 0 < p)
-    (hN_sq : (N : ℝ) ^ 2 ≤ p * (storageC d β K p) ^ (((d : ℝ) - 1) / 2)) :
-    let m : ℝ := (d : ℝ) - 1
-    let M : ℝ := K * Real.sqrt m
-    2 / (β * (N : ℝ)) + β⁻¹ * Real.log (2 * (N : ℝ) ^ 2 * β * M ^ 2) ≤
-      m / (2 * β) * (storageA d β K p + Real.log (storageC d β K p)) := by
-  intro m M
-  have hm_pos : 0 < m := by
-    have : (2 : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd
-    dsimp only [m]
-    linarith
-  have hM_sq : M ^ 2 = K ^ 2 * m := by
-    dsimp only [M]
-    rw [mul_pow, Real.sq_sqrt hm_pos.le]
-  have hNr2 : (2 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
-  have hNr_pos : (0 : ℝ) < (N : ℝ) := by linarith
-  set c := storageC d β K p
-  have hc_pos : 0 < c := storageC_pos d hβ hK p
-  have h2N : 2 / (β * (N : ℝ)) ≤ β⁻¹ := by
-    rw [div_le_iff₀ (mul_pos hβ hNr_pos),
-      show β⁻¹ * (β * (N : ℝ)) = (N : ℝ) by field_simp [hβ.ne']]
-    exact hNr2
-  have harg_le : 2 * (N : ℝ) ^ 2 * β * M ^ 2 ≤ (2 * β * K ^ 2 * p * m) * c ^ (m / 2) := by
-    rw [hM_sq]
-    have h1 := mul_le_mul_of_nonneg_right hN_sq (by positivity : 0 ≤ 2 * β * (K ^ 2 * m))
-    linarith [show (N : ℝ) ^ 2 * (2 * β * (K ^ 2 * m)) =
-        2 * (N : ℝ) ^ 2 * β * (K ^ 2 * m) by ring,
-      show p * c ^ (m / 2) * (2 * β * (K ^ 2 * m)) =
-        (2 * β * K ^ 2 * p * m) * c ^ (m / 2) by ring]
-  have hlog_le : Real.log (2 * (N : ℝ) ^ 2 * β * M ^ 2) ≤
-      Real.log (2 * β * K ^ 2 * p * m) + m / 2 * Real.log c := by
-    refine (Real.log_le_log (by positivity) harg_le).trans_eq ?_
-    rw [Real.log_mul (by positivity) (Real.rpow_pos_of_pos hc_pos _).ne', Real.log_rpow hc_pos]
-  have h1 : 2 / (β * (N : ℝ)) + β⁻¹ * Real.log (2 * (N : ℝ) ^ 2 * β * M ^ 2) ≤
-      β⁻¹ + β⁻¹ * (Real.log (2 * β * K ^ 2 * p * m) + m / 2 * Real.log c) :=
-    add_le_add h2N (mul_le_mul_of_nonneg_left hlog_le (inv_nonneg.mpr hβ.le))
-  refine h1.trans_eq ?_
-  rw [storageA_def]
-  change _ = m / (2 * β) * (2 / m * (1 + Real.log (2 * β * K ^ 2 * p * m)) + Real.log c)
-  field_simp [hβ.ne', hm_pos.ne']
-  ring
-
 private theorem storage_capacity_tail_le_p {d N : ℕ} (hd : 2 ≤ d) (hN : 2 ≤ N)
     {β K p : ℝ} (hβ : 0 < β) (hK : 0 < K) (hp0 : 0 < p)
     (hN_le : (N : ℝ) ≤ Real.sqrt p * (storageC d β K p) ^ (((d : ℝ) - 1) / 4))
@@ -905,45 +848,53 @@ private theorem storage_capacity_tail_le_p {d N : ℕ} (hd : 2 ≤ d) (hN : 2 �
     sphereCapKappa (d - 1) / 2 * (N : ℝ) ^ 2 * θ ^ (d - 1) ≤ p := by
   intro M T θ
   set m : ℝ := (d : ℝ) - 1
-  have hm_pos : 0 < m := by
+  have hm1 : (1 : ℝ) ≤ m := by
     have : (2 : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd
     dsimp only [m]
     linarith
   have hm_cast : ((d - 1 : ℕ) : ℝ) = m := by
     dsimp only [m]
     rw [Nat.cast_sub (by omega : 1 ≤ d), Nat.cast_one]
-  have hM_pos : 0 < M := mul_pos hK (Real.sqrt_pos.mpr hm_pos)
   have hM_sq : M ^ 2 = K ^ 2 * m := by
     dsimp only [M]
-    rw [mul_pow, Real.sq_sqrt hm_pos.le]
-  have hNr_pos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast (by omega : 0 < N)
+    rw [mul_pow, Real.sq_sqrt (by linarith)]
+  have hNr2 : (2 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
   set c := storageC d β K p
   have hc_pos : 0 < c := storageC_pos d hβ hK p
   have hT_pos : 0 < T :=
     add_pos (by positivity) (mul_pos (inv_pos.mpr hβ) (Real.log_pos hassume))
-  have hθ_nn : 0 ≤ θ := div_nonneg (Real.sqrt_nonneg _) hM_pos.le
   have hθ_sq : θ ^ 2 = 5 * T / M ^ 2 := by
     dsimp only [θ]
     rw [div_pow, Real.sq_sqrt (by positivity)]
-  have hκ_lt : sphereCapKappa (d - 1) < 1 :=
-    (sphereCapKappa_le_inv_sqrt (by omega)).trans_lt (by
-      have hm1 : (1 : ℝ) ≤ m := by
-        have hd2 : (2 : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd
-        linarith
-      have h2pi : (1 : ℝ) < 2 * Real.pi * ((d - 1 : ℕ) : ℝ) := by
-        rw [hm_cast]
-        nlinarith [Real.pi_gt_three]
-      rw [div_lt_one (Real.sqrt_pos.mpr (by linarith)), ← Real.sqrt_one]
-      exact Real.sqrt_lt_sqrt zero_le_one h2pi)
+  have hκ_le : sphereCapKappa (d - 1) / 2 ≤ 1 := by
+    have h1 := (sphereCapKappa_bounds (by omega : 1 ≤ d - 1)).2
+    have h2 : (1 : ℝ) ≤ Real.sqrt (2 * Real.pi * ((d - 1 : ℕ) : ℝ)) := by
+      rw [← Real.sqrt_one]
+      refine Real.sqrt_le_sqrt ?_
+      rw [hm_cast]
+      nlinarith [Real.pi_gt_three]
+    linarith [div_le_one_of_le₀ h2 (by positivity)]
   have hN_sq : (N : ℝ) ^ 2 ≤ p * c ^ (m / 2) := by
-    have h1 := pow_le_pow_left₀ hNr_pos.le hN_le 2
-    have hexp : m / 4 * ((2 : ℕ) : ℝ) = m / 2 := by
-      push_cast
-      ring
+    have h1 := pow_le_pow_left₀ (by linarith) hN_le 2
     rwa [mul_pow, Real.sq_sqrt hp0.le, ← Real.rpow_natCast (c ^ (m / 4)) 2,
-      ← Real.rpow_mul hc_pos.le, hexp] at h1
-  have hT_le : T ≤ m / (2 * β) * (storageA d β K p + Real.log c) :=
-    storage_capacity_threshold_le hd hN hβ hK hp0 hN_sq
+      ← Real.rpow_mul hc_pos.le, show m / 4 * ((2 : ℕ) : ℝ) = m / 2 by ring] at h1
+  have hT_le : T ≤ m / (2 * β) * (storageA d β K p + Real.log c) := by
+    have h2N : 2 / (β * (N : ℝ)) ≤ β⁻¹ := by
+      rw [div_le_iff₀ (by positivity),
+        show β⁻¹ * (β * (N : ℝ)) = (N : ℝ) by field_simp [hβ.ne']]
+      exact hNr2
+    have harg : 2 * (N : ℝ) ^ 2 * β * M ^ 2 ≤ (2 * β * K ^ 2 * p * m) * c ^ (m / 2) := by
+      rw [hM_sq]
+      nlinarith [mul_le_mul_of_nonneg_right hN_sq (by positivity : 0 ≤ 2 * β * (K ^ 2 * m))]
+    have hlog : Real.log (2 * (N : ℝ) ^ 2 * β * M ^ 2) ≤
+        Real.log (2 * β * K ^ 2 * p * m) + m / 2 * Real.log c :=
+      (Real.log_le_log (by positivity) harg).trans_eq (by
+        rw [Real.log_mul (by positivity) (Real.rpow_pos_of_pos hc_pos _).ne', Real.log_rpow hc_pos])
+    refine (add_le_add h2N (mul_le_mul_of_nonneg_left hlog (inv_nonneg.mpr hβ.le))).trans_eq ?_
+    rw [storageA_def]
+    change _ = m / (2 * β) * (2 / m * (1 + Real.log (2 * β * K ^ 2 * p * m)) + Real.log c)
+    field_simp [hβ.ne', (by linarith : m ≠ 0)]
+    ring
   have hcθ : c * θ ^ 2 ≤ 1 := by
     have hceq : c * (storageA d β K p + Real.log c) = storageB β K := by
       linarith [storageC_eq d hβ hK p]
@@ -951,44 +902,39 @@ private theorem storage_capacity_tail_le_p {d N : ℕ} (hd : 2 ≤ d) (hN : 2 �
     calc c * (5 * T / (K ^ 2 * m))
         ≤ c * (5 * (m / (2 * β) * (storageA d β K p + Real.log c)) / (K ^ 2 * m)) := by gcongr
       _ = 5 * (c * (storageA d β K p + Real.log c)) / (2 * K ^ 2 * β) := by
-          field_simp [hK.ne', hm_pos.ne', hβ.ne']
+          field_simp [hK.ne', (by linarith : m ≠ 0), hβ.ne']
       _ = 1 := by
           rw [hceq, storageB_def]
           field_simp [hK.ne', hβ.ne']
   have hpow_le : c ^ (m / 2) * θ ^ (d - 1) ≤ 1 := by
-    have h2m : ((2 : ℕ) : ℝ) * (m / 2) = m := by
-      push_cast
-      ring
     have hθ_rpow : θ ^ (d - 1) = (θ ^ 2) ^ (m / 2) := by
-      rw [← Real.rpow_natCast θ (d - 1), ← Real.rpow_natCast θ 2, ← Real.rpow_mul hθ_nn, hm_cast,
-        h2m]
+      rw [← Real.rpow_natCast θ (d - 1), ← Real.rpow_natCast θ 2,
+        ← Real.rpow_mul (div_nonneg (Real.sqrt_nonneg _) (by positivity)), hm_cast,
+        show ((2 : ℕ) : ℝ) * (m / 2) = m by ring]
     rw [hθ_rpow, ← Real.mul_rpow hc_pos.le (sq_nonneg θ)]
     exact (Real.rpow_le_rpow (by positivity) hcθ (by positivity)).trans_eq (Real.one_rpow _)
   calc sphereCapKappa (d - 1) / 2 * (N : ℝ) ^ 2 * θ ^ (d - 1)
-      ≤ 1 * (p * c ^ (m / 2)) * θ ^ (d - 1) := by gcongr; linarith
+      ≤ 1 * (p * c ^ (m / 2)) * θ ^ (d - 1) :=
+        mul_le_mul_of_nonneg_right
+          (mul_le_mul hκ_le hN_sq (by positivity) zero_le_one) (by positivity)
     _ = p * (c ^ (m / 2) * θ ^ (d - 1)) := by ring
-    _ ≤ p * 1 := by gcongr
+    _ ≤ p * 1 := mul_le_mul_of_nonneg_left hpow_le hp0.le
     _ = p := mul_one p
 
 private theorem measurableSet_storageEvent (d N : ℕ) (M T : ℝ) :
     MeasurableSet {X : Fin N → EuclideanSpace ℝ (Fin d) |
       (∀ i, ‖X i‖ = M) ∧ ∀ i j : Fin N, j ≠ i → T ≤ ⟪X i, X i⟫ - ⟪X i, X j⟫} := by
-  have hE_eq : {X : Fin N → EuclideanSpace ℝ (Fin d) |
+  rw [show {X : Fin N → EuclideanSpace ℝ (Fin d) |
         (∀ i, ‖X i‖ = M) ∧ ∀ i j : Fin N, j ≠ i → T ≤ ⟪X i, X i⟫ - ⟪X i, X j⟫} =
       (⋂ i : Fin N, {X | ‖X i‖ = M}) ∩
-        ⋂ i : Fin N, ⋂ j : Fin N, ⋂ _ : j ≠ i, {X | T ≤ ⟪X i, X i⟫ - ⟪X i, X j⟫} := by
+        ⋂ i : Fin N, ⋂ j : Fin N, ⋂ _ : j ≠ i, {X | T ≤ ⟪X i, X i⟫ - ⟪X i, X j⟫} by
     ext X
-    simp
-  rw [hE_eq]
-  refine (MeasurableSet.iInter fun i =>
-    (isClosed_eq (continuous_apply i).norm continuous_const).measurableSet).inter ?_
-  refine MeasurableSet.iInter fun i => MeasurableSet.iInter fun j =>
-    MeasurableSet.iInter fun _ => ?_
-  have hcd : Continuous (fun X : Fin N → EuclideanSpace ℝ (Fin d) =>
-      ⟪X i, X i⟫ - ⟪X i, X j⟫) :=
-    ((continuous_apply i).inner (continuous_apply i)).sub
-      ((continuous_apply i).inner (continuous_apply j))
-  exact (isClosed_le continuous_const hcd).measurableSet
+    simp]
+  exact (MeasurableSet.iInter fun i =>
+      (isClosed_eq (continuous_apply i).norm continuous_const).measurableSet).inter
+    (MeasurableSet.iInter fun i => MeasurableSet.iInter fun j => MeasurableSet.iInter fun _ =>
+      (isClosed_le continuous_const (((continuous_apply i).inner (continuous_apply i)).sub
+        ((continuous_apply i).inner (continuous_apply j)))).measurableSet)
 
 private theorem storage_capacity_preimage_sub {d N : ℕ} {M T : ℝ}
     (hM_pos : 0 < M) (hT_pos : 0 < T) :
@@ -999,38 +945,35 @@ private theorem storage_capacity_preimage_sub {d N : ℕ} {M T : ℝ}
       (⋃ i : Fin N, {u | ‖u i‖ ≠ 1}) ∪
         {u | ∃ i j : Fin N, i < j ∧ Real.arccos ⟪u i, u j⟫ < θ} := by
   intro θ E u hu
-  have hθ_nn : 0 ≤ θ := div_nonneg (Real.sqrt_nonneg _) hM_pos.le
-  have hθ_sq : θ ^ 2 = 5 * T / M ^ 2 := by
-    dsimp only [θ]
-    rw [div_pow, Real.sq_sqrt (by positivity)]
   by_contra hnot
   simp only [mem_union, mem_iUnion, mem_ofPred_eq, not_or, not_exists, not_not, not_and,
     not_lt] at hnot
   rcases hnot with ⟨hunit, hang⟩
-  refine hu ⟨fun i => ?_, fun i j hji => ?_⟩
-  · rw [norm_smul, Real.norm_of_nonneg hM_pos.le, hunit i, mul_one]
-  · have hθ_le : θ ≤ Real.arccos ⟪u i, u j⟫ := by
-      rcases lt_or_gt_of_ne hji.symm with hij | hji'
-      · exact hang i j hij
-      · rw [real_inner_comm]
-        exact hang j i hji'
-    have habs : |⟪u i, u j⟫| ≤ 1 := by
-      simpa [hunit i, hunit j] using abs_real_inner_le_norm (u i) (u j)
-    have hcos_eq : Real.cos (Real.arccos ⟪u i, u j⟫) = ⟪u i, u j⟫ :=
-      Real.cos_arccos (abs_le.mp habs).1 (abs_le.mp habs).2
-    have hcos_le := cos_le_one_sub_sq_div_five
-      (Real.arccos_nonneg ⟪u i, u j⟫) (Real.arccos_le_pi ⟪u i, u j⟫)
-    rw [hcos_eq] at hcos_le
-    have hsq_le : θ ^ 2 ≤ (Real.arccos ⟪u i, u j⟫) ^ 2 := pow_le_pow_left₀ hθ_nn hθ_le 2
-    have hinner : ⟪M • u i, M • u i⟫ - ⟪M • u i, M • u j⟫ = M ^ 2 * (1 - ⟪u i, u j⟫) := by
-      rw [real_inner_smul_left, real_inner_smul_right, real_inner_smul_left,
-        real_inner_smul_right, real_inner_self_eq_norm_sq, hunit i]
-      ring
-    rw [hinner]
-    have h5T : M ^ 2 * (θ ^ 2 / 5) = T := by
-      rw [hθ_sq]
-      field_simp [hM_pos.ne']
-    nlinarith [sq_nonneg M]
+  refine hu ⟨fun i => by rw [norm_smul, Real.norm_of_nonneg hM_pos.le, hunit i, mul_one],
+    fun i j hji => ?_⟩
+  have hθ_le : θ ≤ Real.arccos ⟪u i, u j⟫ := by
+    rcases lt_or_gt_of_ne hji.symm with hij | hji'
+    · exact hang i j hij
+    · rw [real_inner_comm]
+      exact hang j i hji'
+  have habs : |⟪u i, u j⟫| ≤ 1 := by
+    simpa [hunit i, hunit j] using abs_real_inner_le_norm (u i) (u j)
+  have hcos_le : ⟪u i, u j⟫ ≤ 1 - (Real.arccos ⟪u i, u j⟫) ^ 2 / 5 := by
+    simpa only [Real.cos_arccos (abs_le.mp habs).1 (abs_le.mp habs).2] using
+      cos_le_one_sub_sq_div_five (Real.arccos_nonneg ⟪u i, u j⟫) (Real.arccos_le_pi ⟪u i, u j⟫)
+  have hsq_le : 5 * T / M ^ 2 ≤ (Real.arccos ⟪u i, u j⟫) ^ 2 := by
+    have hθsq : 5 * T / M ^ 2 = θ ^ 2 := by
+      dsimp only [θ]
+      rw [div_pow, Real.sq_sqrt (by positivity)]
+    rw [hθsq]
+    exact pow_le_pow_left₀ (div_nonneg (Real.sqrt_nonneg _) hM_pos.le) hθ_le 2
+  have hinner : ⟪M • u i, M • u i⟫ - ⟪M • u i, M • u j⟫ = M ^ 2 * (1 - ⟪u i, u j⟫) := by
+    rw [real_inner_smul_left, real_inner_smul_right, real_inner_smul_left,
+      real_inner_smul_right, real_inner_self_eq_norm_sq, hunit i]
+    ring
+  rw [hinner]
+  have h5T : M ^ 2 * (5 * T / M ^ 2 / 5) = T := by field_simp [hM_pos.ne']
+  nlinarith [sq_nonneg M]
 
 /-- **Exponential storage capacity on the sphere** ([Ramsauer2021, Section 2, Theorem 3;
 Appendix A.1.6, Theorem A5], with the omitted standing assumption restored):
@@ -1064,8 +1007,7 @@ theorem storage_capacity {d N : ℕ} (hd : 2 ≤ d) (hN : 2 ≤ N)
   have hE_meas : MeasurableSet E := measurableSet_storageEvent d N M T
   have hE_sub : E ⊆ {X | ∀ i, IsPatternStored β X (patternBall β X) i} := by
     rintro X ⟨hnorm, hgap⟩ i
-    have : Nontrivial (Fin N) :=
-      Fintype.one_lt_card_iff_nontrivial.mp (by rw [Fintype.card_fin]; omega)
+    have : Nontrivial (Fin N) := ⟨⟨⟨0, by omega⟩, ⟨1, by omega⟩, by simp⟩⟩
     have : Nonempty (Fin N) := ⟨i⟩
     have hX : ‖X‖ = M := pi_norm_eq_of_forall_norm_eq hM_pos.le hnorm
     refine isPatternStored_of_master X i (by rwa [Fintype.card_fin, hX]) ?_
@@ -1244,8 +1186,7 @@ theorem storage_capacity_needs_assumeA :
   have hdet : ∀ (X : Fin N → EuclideanSpace ℝ (Fin d)), (∀ i, ‖X i‖ = M) →
       ∀ S, ¬ ∀ i, IsPatternStored β X S i := by
     intro X hX S
-    have : Nontrivial (Fin N) :=
-      Fintype.one_lt_card_iff_nontrivial.mp (by rw [Fintype.card_fin]; omega)
+    have : Nontrivial (Fin N) := ⟨⟨⟨0, by omega⟩, ⟨1, by omega⟩, by simp⟩⟩
     have : Nonempty (Fin N) := ⟨⟨0, by omega⟩⟩
     refine not_all_patterns_stored_of_mul_sq_lt_one hβ.le X ?_ S
     rwa [pi_norm_eq_of_forall_norm_eq (by rw [hM_eq]; norm_num) hX]
