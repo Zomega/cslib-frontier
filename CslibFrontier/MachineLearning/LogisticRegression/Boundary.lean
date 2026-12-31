@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Convex.Strict
 public import Mathlib.Analysis.SpecialFunctions.Sigmoid
 public import Mathlib.Probability.Distributions.Gaussian.Real
+import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
 import CslibFrontier.Foundations.Probability.Gaussian.Moments
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import Mathlib.MeasureTheory.Integral.DominatedConvergence
@@ -74,7 +75,7 @@ Candès and Sur [CandesSur2020]:
 
 public noncomputable section
 
-open Real Set Filter MeasureTheory ProbabilityTheory
+open Real Set Filter MeasureTheory ProbabilityTheory Cslib.ForMathlib.ProbabilityTheory
 open scoped Topology BigOperators ENNReal NNReal
 
 namespace Cslib.MachineLearning.LogisticRegression
@@ -83,47 +84,9 @@ namespace Cslib.MachineLearning.LogisticRegression
 
 section GaussianHinge
 
-private theorem integral_neg_stdGaussian {f : ℝ → ℝ} (hf : Measurable f) :
-    ∫ z : ℝ, f (-z) ∂(gaussianReal 0 1) = ∫ z : ℝ, f z ∂(gaussianReal 0 1) := by
-  conv_rhs => rw [← gaussianReal_zero_map_neg 1]
-  rw [integral_map measurable_neg.aemeasurable hf.aestronglyMeasurable]
-
-private theorem integrable_abs_pow_stdGaussian (k : ℕ) :
-    Integrable (fun x : ℝ => |x| ^ k) (gaussianReal 0 1) := by
-  rcases eq_or_ne k 0 with rfl | hk
-  · simp
-  · have h := (memLp_id_gaussianReal (μ := 0) (v := 1) (k : ℝ≥0)).integrable_norm_rpow
-      (by exact_mod_cast hk) ENNReal.coe_ne_top
-    refine h.congr (ae_of_all _ fun x => ?_)
-    simp [Real.norm_eq_abs]
-
-private theorem integrable_pow_stdGaussian (k : ℕ) :
-    Integrable (fun x : ℝ => x ^ k) (gaussianReal 0 1) := by
-  refine (integrable_abs_pow_stdGaussian k).mono' (continuous_pow k).aestronglyMeasurable
-    (ae_of_all _ fun x => ?_)
-  simp [Real.norm_eq_abs]
-
-private theorem integrable_poly_stdGaussian {f : ℝ → ℝ} (hf : Continuous f)
-    {C : ℝ} {k : ℕ} (hbd : ∀ x : ℝ, |f x| ≤ C * (1 + |x| ^ k)) :
-    Integrable f (gaussianReal 0 1) := by
-  have hdom := ((integrable_const (1 : ℝ)).add (integrable_abs_pow_stdGaussian k)).const_mul C
-  exact hdom.mono' hf.aestronglyMeasurable (ae_of_all _ fun x => by
-    rw [Real.norm_eq_abs]
-    exact hbd x)
-
-private theorem gaussianReal_Ioo_pos {a b : ℝ} (hab : a < b) :
-    0 < (gaussianReal 0 1).real (Ioo a b) := by
-  rw [Measure.real, ENNReal.toReal_pos_iff]
-  refine ⟨?_, measure_lt_top _ _⟩
-  by_contra h0
-  have hv : volume (Ioo a b) = 0 :=
-    gaussianReal_absolutelyContinuous' 0 one_ne_zero (le_antisymm (not_lt.mp h0) bot_le)
-  rw [Real.volume_Ioo] at hv
-  exact (ENNReal.ofReal_pos.mpr (sub_pos.mpr hab)).ne' hv
-
 private theorem integrable_posPart_sq_stdGaussian (u : ℝ) :
     Integrable (fun z : ℝ => (max (u - z) 0) ^ 2) (gaussianReal 0 1) := by
-  refine integrable_poly_stdGaussian
+  refine integrable_of_abs_le_poly_gaussianReal 0 1
     (((continuous_const.sub continuous_id).max continuous_const).pow 2)
     (C := 2 * u ^ 2 + 2) (k := 2) fun z => ?_
   rw [abs_of_nonneg (sq_nonneg _), sq_abs]
@@ -140,7 +103,7 @@ def hingeSecondMoment (u : ℝ) : ℝ :=
 /-- `hingeSecondMoment u` is strictly positive for all `u : ℝ`. -/
 theorem hingeSecondMoment_pos (u : ℝ) : 0 < hingeSecondMoment u := by
   have hpos : 0 < (gaussianReal 0 1).real (Ioo (u - 2) (u - 1)) :=
-    gaussianReal_Ioo_pos (by linarith)
+    gaussianReal_real_Ioo_pos 0 one_ne_zero (by linarith)
   refine lt_of_lt_of_le hpos ?_
   have hind : (gaussianReal 0 1).real (Ioo (u - 2) (u - 1)) =
       ∫ z : ℝ, (Ioo (u - 2) (u - 1)).indicator (fun _ => (1 : ℝ)) z ∂(gaussianReal 0 1) := by
@@ -161,7 +124,7 @@ theorem hingeSecondMoment_add_neg (u : ℝ) :
   have hm : Measurable (fun z : ℝ => (max (z - u) 0) ^ 2) :=
     (((continuous_id.sub continuous_const).max continuous_const).pow 2).measurable
   have hneg : hingeSecondMoment (-u) = ∫ z : ℝ, (max (z - u) 0) ^ 2 ∂(gaussianReal 0 1) := by
-    rw [← integral_neg_stdGaussian hm, hingeSecondMoment]
+    rw [← integral_neg_gaussianReal_zero 1 hm, hingeSecondMoment]
     congr 1
     ext z
     ring_nf
@@ -181,11 +144,13 @@ theorem hingeSecondMoment_add_neg (u : ℝ) :
       ring
     · rw [max_eq_right (by linarith), max_eq_left (by linarith)]
       ring
-  have hid : Integrable (fun z : ℝ => z) (gaussianReal 0 1) := by
-    simpa using integrable_pow_stdGaussian 1
+  have hid : Integrable (fun z : ℝ => z) (gaussianReal 0 1) :=
+    (memLp_id_gaussianReal (μ := 0) (v := 1) 1).integrable le_rfl
   have hlin : Integrable (fun z : ℝ => u ^ 2 - (2 * u) * z) (gaussianReal 0 1) :=
     (integrable_const (u ^ 2)).sub (hid.const_mul (2 * u))
-  rw [hpt, integral_add hlin (integrable_pow_stdGaussian 2),
+  have hsq : Integrable (fun z : ℝ => z ^ 2) (gaussianReal 0 1) :=
+    integrable_pow_of_memLp (memLp_id_gaussianReal (μ := 0) (v := 1) 2) le_rfl
+  rw [hpt, integral_add hlin hsq,
     integral_sub (integrable_const (u ^ 2)) (hid.const_mul (2 * u)),
     integral_const_mul, integral_const, probReal_univ, one_smul,
     integral_id_gaussianReal, integral_sq_gaussianReal]
@@ -234,7 +199,8 @@ theorem continuous_hingeSecondMoment : Continuous hingeSecondMoment := by
   rw [continuous_iff_continuousAt]
   intro u₀
   have hdom : Integrable (fun z : ℝ => 2 * (|u₀| + 1) ^ 2 + 2 * z ^ 2) (gaussianReal 0 1) :=
-    (integrable_const _).add ((integrable_pow_stdGaussian 2).const_mul 2)
+    (integrable_const _).add
+      ((integrable_pow_of_memLp (memLp_id_gaussianReal (μ := 0) (v := 1) 2) le_rfl).const_mul 2)
   refine continuousAt_of_dominated
     (Eventually.of_forall fun u =>
       (((continuous_const.sub continuous_id).max continuous_const).pow 2).aestronglyMeasurable)
@@ -301,7 +267,7 @@ theorem integrable_fObj_integrand (β₀ γ₀ t₀ t₁ : ℝ) :
       sigmoid (β₀ + γ₀ * x) * hingeSecondMoment (t₀ + t₁ * x) +
         (1 - sigmoid (β₀ + γ₀ * x)) * hingeSecondMoment (-(t₀ + t₁ * x)))
       (gaussianReal 0 1) := by
-  refine integrable_poly_stdGaussian (continuous_fObj_integrand β₀ γ₀ t₀ t₁)
+  refine integrable_of_abs_le_poly_gaussianReal 0 1 (continuous_fObj_integrand β₀ γ₀ t₀ t₁)
     (C := 2 * t₀ ^ 2 + 2 * t₁ ^ 2 + 1) (k := 2) fun x => ?_
   rw [abs_of_nonneg (fObj_integrand_nonneg β₀ γ₀ t₀ t₁ x), sq_abs]
   have h1 := fObj_integrand_le β₀ γ₀ t₀ t₁ x
@@ -309,7 +275,8 @@ theorem integrable_fObj_integrand (β₀ γ₀ t₀ t₁ : ℝ) :
 
 private theorem integrable_affine_sq_stdGaussian (v₀ v₁ : ℝ) :
     Integrable (fun x : ℝ => (v₀ + v₁ * x) ^ 2) (gaussianReal 0 1) := by
-  refine integrable_poly_stdGaussian (by fun_prop) (C := 2 * (v₀ ^ 2 + v₁ ^ 2)) (k := 2) fun x => ?_
+  refine integrable_of_abs_le_poly_gaussianReal 0 1 (by fun_prop) (C := 2 * (v₀ ^ 2 + v₁ ^ 2))
+    (k := 2) fun x => ?_
   rw [abs_of_nonneg (sq_nonneg _), sq_abs]
   nlinarith [sq_nonneg (v₀ - v₁ * x), sq_nonneg v₀, sq_nonneg v₁, sq_nonneg x]
 
@@ -320,6 +287,8 @@ def strongConvexConst (B Γ : ℝ) : ℝ :=
 
 /-- `strongConvexConst B Γ` is strictly positive for all `B, Γ : ℝ`. -/
 theorem strongConvexConst_pos (B Γ : ℝ) : 0 < strongConvexConst B Γ := by
+  have hsq2 : Integrable (fun x : ℝ => x ^ 2) (gaussianReal 0 1) :=
+    integrable_pow_of_memLp (memLp_id_gaussianReal (μ := 0) (v := 1) 2) le_rfl
   have hint : 0 < ∫ x in Icc (-1 : ℝ) 1, x ^ 2 ∂(gaussianReal 0 1) := by
     have hsub : Ioo (1 / 2 : ℝ) 1 ⊆ Icc (-1 : ℝ) 1 := fun x hx => ⟨by linarith [hx.1], hx.2.le⟩
     have h1 : (1 / 4 : ℝ) * (gaussianReal 0 1).real (Ioo (1 / 2 : ℝ) 1) ≤
@@ -329,13 +298,14 @@ theorem strongConvexConst_pos (B Γ : ℝ) : 0 < strongConvexConst B Γ := by
         rw [setIntegral_const, smul_eq_mul, mul_comm]
       rw [← hc]
       exact setIntegral_mono_on (integrable_const _).integrableOn
-        (integrable_pow_stdGaussian 2).integrableOn measurableSet_Ioo
+        hsq2.integrableOn measurableSet_Ioo
         fun x hx => by nlinarith [hx.1]
     have h2 : ∫ x in Ioo (1 / 2 : ℝ) 1, x ^ 2 ∂(gaussianReal 0 1) ≤
         ∫ x in Icc (-1 : ℝ) 1, x ^ 2 ∂(gaussianReal 0 1) :=
-      setIntegral_mono_set (integrable_pow_stdGaussian 2).integrableOn
+      setIntegral_mono_set hsq2.integrableOn
         (ae_of_all _ fun x => sq_nonneg x) (ae_of_all _ fun x hx => hsub hx)
-    exact lt_of_lt_of_le (mul_pos (by norm_num) (gaussianReal_Ioo_pos (by norm_num))) (h1.trans h2)
+    exact lt_of_lt_of_le (mul_pos (by norm_num)
+      (gaussianReal_real_Ioo_pos 0 one_ne_zero (by norm_num))) (h1.trans h2)
   unfold strongConvexConst
   exact mul_pos (mul_pos (by norm_num) (sigmoid_pos _)) hint
 
@@ -355,7 +325,7 @@ private theorem integral_Icc_affine_sq_ge (v₀ v₁ : ℝ) :
     (∫ x in Icc (-1 : ℝ) 1, x ^ 2 ∂(gaussianReal 0 1)) * (v₀ ^ 2 + v₁ ^ 2) ≤
       ∫ x in Icc (-1 : ℝ) 1, (v₀ + v₁ * x) ^ 2 ∂(gaussianReal 0 1) := by
   have hodd : ∫ x in Icc (-1 : ℝ) 1, x ∂(gaussianReal 0 1) = 0 := by
-    have hsym := integral_neg_stdGaussian
+    have hsym := integral_neg_gaussianReal_zero 1
       ((measurable_id : Measurable (fun x : ℝ => x)).indicator (s := Icc (-1 : ℝ) 1)
         measurableSet_Icc)
     have hneg : (fun z : ℝ => (Icc (-1 : ℝ) 1).indicator (id : ℝ → ℝ) (-z)) =
@@ -369,13 +339,14 @@ private theorem integral_Icc_affine_sq_ge (v₀ v₁ : ℝ) :
     rw [hneg, integral_neg, integral_indicator measurableSet_Icc] at hsym
     change ∫ x in Icc (-1 : ℝ) 1, id x ∂(gaussianReal 0 1) = 0
     linarith
+  have hi2 : IntegrableOn (fun x : ℝ => x ^ 2) (Icc (-1 : ℝ) 1) (gaussianReal 0 1) :=
+    (integrable_pow_of_memLp (memLp_id_gaussianReal (μ := 0) (v := 1) 2) le_rfl).integrableOn
   have hc_le : ∫ x in Icc (-1 : ℝ) 1, x ^ 2 ∂(gaussianReal 0 1) ≤
       ∫ _x in Icc (-1 : ℝ) 1, (1 : ℝ) ∂(gaussianReal 0 1) :=
-    setIntegral_mono_on (integrable_pow_stdGaussian 2).integrableOn
+    setIntegral_mono_on hi2
       (integrable_const _).integrableOn measurableSet_Icc fun x hx => by nlinarith [hx.1, hx.2]
   have hi1 : IntegrableOn (fun x : ℝ => x) (Icc (-1 : ℝ) 1) (gaussianReal 0 1) :=
-    (by simpa using integrable_pow_stdGaussian 1 : Integrable _ _).integrableOn
-  have hi2 := (integrable_pow_stdGaussian 2).integrableOn (s := Icc (-1 : ℝ) 1)
+    ((memLp_id_gaussianReal (μ := 0) (v := 1) 1).integrable le_rfl).integrableOn
   have hi0 : IntegrableOn (fun _ : ℝ => (1 : ℝ)) (Icc (-1 : ℝ) 1) (gaussianReal 0 1) :=
     (integrable_const (1 : ℝ)).integrableOn
   have hexp : (fun x : ℝ => (v₀ + v₁ * x) ^ 2) =
@@ -566,19 +537,15 @@ theorem strictConvexOn_fObj (β₀ γ₀ : ℝ) :
   simp only [Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd, smul_eq_mul]
   linarith
 
-/-- `(t₀, t₁) ↦ fObj β₀ γ₀ t₀ t₁` is convex on `ℝ × ℝ`. -/
-theorem convexOn_fObj (β₀ γ₀ : ℝ) :
-    ConvexOn ℝ univ (fun t : ℝ × ℝ => fObj β₀ γ₀ t.1 t.2) :=
-  (strictConvexOn_fObj β₀ γ₀).convexOn
-
 /-- `(t₀, t₁) ↦ fObj β₀ γ₀ t₀ t₁` is continuous on `ℝ × ℝ`. -/
 theorem continuous_fObj (β₀ γ₀ : ℝ) : Continuous (fun t : ℝ × ℝ => fObj β₀ γ₀ t.1 t.2) := by
   rw [continuous_iff_continuousAt]
   intro t₀
   let R : ℝ := |t₀.1| + |t₀.2| + 2
+  have hsq : Integrable (fun x : ℝ => x ^ 2) (gaussianReal 0 1) :=
+    integrable_pow_of_memLp (memLp_id_gaussianReal (μ := 0) (v := 1) 2) le_rfl
   have hdom : Integrable (fun x : ℝ => 2 * R ^ 2 * (1 + x ^ 2) + 1) (gaussianReal 0 1) :=
-    (((integrable_const (1 : ℝ)).add (integrable_pow_stdGaussian 2)).const_mul (2 * R ^ 2)).add
-      (integrable_const 1)
+    (((integrable_const (1 : ℝ)).add hsq).const_mul (2 * R ^ 2)).add (integrable_const 1)
   refine continuousAt_of_dominated
     (Eventually.of_forall fun t => (continuous_fObj_integrand β₀ γ₀ t.1 t.2).aestronglyMeasurable)
     ?_ hdom (ae_of_all _ fun x => by
@@ -609,7 +576,7 @@ theorem continuous_fObj (β₀ γ₀ : ℝ) : Continuous (fun t : ℝ × ℝ => 
 
 end PopulationObjective
 
-/-! ## Critical Boundary `h_MLE`, Continuity, Symmetries, and Axis Reductions -/
+/-! ## Critical Boundary `h_MLE`, Existence, Symmetries, and Axis Reductions -/
 
 section BoundaryCurve
 
@@ -719,7 +686,7 @@ theorem hMLE_ge_uniform {B Γ β₀ γ₀ : ℝ} (hβ : |β₀| ≤ B) (hγ : |�
 /-- `0 < hMLE β₀ γ₀` for all `β₀, γ₀ : ℝ`. -/
 theorem hMLE_pos (β₀ γ₀ : ℝ) : 0 < hMLE β₀ γ₀ := by
   have hm : 0 < (gaussianReal 0 1).real (Icc (-1 : ℝ) 1) :=
-    lt_of_lt_of_le (gaussianReal_Ioo_pos (by norm_num : (-1 : ℝ) < 1))
+    lt_of_lt_of_le (gaussianReal_real_Ioo_pos 0 one_ne_zero (by norm_num : (-1 : ℝ) < 1))
       (measureReal_mono Ioo_subset_Icc_self)
   exact lt_of_lt_of_le (mul_pos (sigmoid_pos _) hm) (hMLE_ge_uniform (le_refl |β₀|) (le_refl |γ₀|))
 
@@ -742,7 +709,7 @@ theorem hMLEMinimizer_norm_sq_le {B Γ β₀ γ₀ : ℝ} (hβ : |β₀| ≤ B) 
 theorem fObj_neg_beta (β₀ γ₀ t₀ t₁ : ℝ) :
     fObj (-β₀) γ₀ (-t₀) t₁ = fObj β₀ γ₀ t₀ t₁ := by
   unfold fObj
-  rw [← integral_neg_stdGaussian (continuous_fObj_integrand (-β₀) γ₀ (-t₀) t₁).measurable]
+  rw [← integral_neg_gaussianReal_zero 1 (continuous_fObj_integrand (-β₀) γ₀ (-t₀) t₁).measurable]
   congr 1
   ext x
   have hs : -β₀ + γ₀ * -x = -(β₀ + γ₀ * x) := by ring
@@ -754,7 +721,7 @@ theorem fObj_neg_beta (β₀ γ₀ t₀ t₁ : ℝ) :
 theorem fObj_neg_gamma (β₀ γ₀ t₀ t₁ : ℝ) :
     fObj β₀ (-γ₀) t₀ (-t₁) = fObj β₀ γ₀ t₀ t₁ := by
   unfold fObj
-  rw [← integral_neg_stdGaussian (continuous_fObj_integrand β₀ (-γ₀) t₀ (-t₁)).measurable]
+  rw [← integral_neg_gaussianReal_zero 1 (continuous_fObj_integrand β₀ (-γ₀) t₀ (-t₁)).measurable]
   congr 1
   ext x
   simp only [neg_mul_neg]
@@ -847,16 +814,12 @@ theorem hMLE_beta_zero (γ₀ : ℝ) :
     rintro _ ⟨t, rfl⟩
     exact hMLE_le_fObj 0 γ₀ 0 t
 
-/-- `hMLENoIntercept γ₀ = hMLE 0 γ₀`. -/
-theorem hMLENoIntercept_eq_hMLE_zero (γ₀ : ℝ) : hMLENoIntercept γ₀ = hMLE 0 γ₀ :=
-  (hMLE_beta_zero γ₀).1.symm
-
 /-- Non-vacuity witness: `hMLE` is strictly positive, equals `1 / 2` at `(0, 0)`, agrees with
 `hMLENoIntercept` along `β₀ = 0`, and is symmetric under sign flips. -/
 private example :
-    0 < hMLE 1 2 ∧ hMLE 0 0 = 1 / 2 ∧ hMLENoIntercept 2 = hMLE 0 2 ∧
+    0 < hMLE 1 2 ∧ hMLE 0 0 = 1 / 2 ∧ hMLE 0 2 = hMLENoIntercept 2 ∧
       hMLE (-1) (-2) = hMLE 1 2 :=
-  ⟨hMLE_pos 1 2, hMLE_zero_zero, hMLENoIntercept_eq_hMLE_zero 2,
+  ⟨hMLE_pos 1 2, hMLE_zero_zero, (hMLE_beta_zero 2).1,
     (hMLE_neg_left 1 (-2)).trans (hMLE_neg_right 1 2)⟩
 
 end BoundaryCurve
