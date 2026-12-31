@@ -14,12 +14,10 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.InnerProductSpace.Basic
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Order.Filter.AtTopBot.Basic
+import CslibFrontier.Foundations.Analysis.BarrierMonotonicity
 import CslibFrontier.MachineLearning.Transformers.GLPR.Stationarity
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Calculus.Deriv.Slope
 import Mathlib.Analysis.InnerProductSpace.Calculus
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -28,10 +26,11 @@ import Mathlib.Tactic.Ring
 /-!
 # Open-hemisphere consensus and Kuramoto–Lohe synchronization for spherical self-attention
 
-Formalizes open-hemisphere cone invariance, pairwise consensus, and Kuramoto–Lohe (`β = 0`)
-equilibrium classification and synchronization for unnormalized (USA) and normalized softmax (SA)
-self-attention on the unit sphere of any real inner product space `E`, following Geshkovski,
-Letrouit, Polyanskiy, and Rigollet [Geshkovski2025]:
+Independent formulation of open-hemisphere cone invariance, pairwise consensus, and
+Kuramoto–Lohe (`β = 0`) equilibrium classification and synchronization for unnormalized (USA) and
+normalized softmax (SA) self-attention on the unit sphere of any real inner product space `E`,
+following the setting of Geshkovski, Letrouit, Polyanskiy, and Rigollet [Geshkovski2025]
+(no specific theorem number or locator from [Geshkovski2025] is claimed):
 
 * **Minimum hemisphere correlation (`minCorr`):** `minCorr u x = min_i ⟪x i, u⟫`, the algebraic
   minimizer lower bound `hemisphere_minimizer_inner_ge`, and positive invariance / monotonicity
@@ -58,7 +57,7 @@ Letrouit, Polyanskiy, and Rigollet [Geshkovski2025]:
   `min_i ⟪x_i(t), u⟫` (and hence positive invariance of open hemispheres) for spherical flows.
 * `Cslib.MachineLearning.Transformers.GLPR.usa_hemisphere_consensus`,
   `Cslib.MachineLearning.Transformers.GLPR.sa_hemisphere_consensus`: open-hemisphere pairwise
-  consensus for USA and SA ([Geshkovski2025]).
+  consensus for USA and SA.
 * `Cslib.MachineLearning.Transformers.GLPR.lohe_equilibrium_hemisphere`,
   `Cslib.MachineLearning.Transformers.GLPR.lohe_hemisphere_consensus`: classification of
   open-hemisphere Lohe equilibria and synchronization with `‖meanToken (x t)‖ → 1`.
@@ -105,26 +104,6 @@ private lemma cont_finset_inf' {α κ : Type*} [TopologicalSpace α]
     simp only [Finset.inf'_cons ht]
     exact (hf j (Finset.mem_cons_self j t)).min
       (ih fun i hi => hf i (Finset.mem_cons_of_mem hi))
-
-private lemma abs_exp_mul_sub_le (β : ℝ) {a b : ℝ}
-    (ha : a ∈ Icc (-1 : ℝ) 1) (hb : b ∈ Icc (-1 : ℝ) 1) :
-    |Real.exp (β * a) - Real.exp (β * b)| ≤ (|β| * Real.exp |β|) * |a - b| := by
-  have hmv := (convex_Icc (-1 : ℝ) 1).norm_image_sub_le_of_norm_hasDerivWithin_le
-    (f := fun s => Real.exp (β * s))
-    (f' := fun s => Real.exp (β * s) * β)
-    (fun s _ => by
-      simpa [mul_one] using (((hasDerivAt_id s).const_mul β).exp).hasDerivWithinAt)
-    (fun s hs => by
-      rw [Real.norm_eq_abs, abs_mul, abs_of_pos (Real.exp_pos _), mul_comm]
-      have hs_abs : |s| ≤ 1 := abs_le.mpr hs
-      have hβs : β * s ≤ |β| := by
-        calc β * s ≤ |β * s| := le_abs_self _
-          _ = |β| * |s| := abs_mul β s
-          _ ≤ |β| * 1 := mul_le_mul_of_nonneg_left hs_abs (abs_nonneg β)
-          _ = |β| := mul_one _
-      exact mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr hβs) (abs_nonneg β))
-    hb ha
-  simpa [Real.norm_eq_abs] using hmv
 
 end Helpers
 
@@ -198,7 +177,7 @@ theorem hemisphere_minimizer_inner_ge {x : ι → E} (hx : ∀ j, ‖x j‖ = 1)
     (fun j _ => (by positivity : 0 ≤ a_min * (c₀ / 2) * ‖x i - x j‖ ^ 2).trans (hterm_nn j))
     (Finset.mem_univ k)
 
-/-- **Monotonicity of the minimum hemisphere correlation ([Geshkovski2025]):** for any
+/-- Monotonicity of the minimum hemisphere correlation (following [Geshkovski2025]): for any
 nonnegative-weight spherical flow `x_i'(t) = sphereProj (x t i) (∑ j, a t i j • x t j)` starting
 in the open hemisphere `{z | 0 < ⟪z, u⟫}`, the function `t ↦ minCorr u (x t)` is monotone
 nondecreasing on `[0, ∞)` (in particular, the open hemisphere is positively invariant). -/
@@ -214,119 +193,28 @@ theorem hemisphere_minCorr_monotoneOn [Nonempty ι]
   have hcorr_deriv (t : ℝ) (i : ι) : HasDerivAt (fun s => ⟪x s i, u⟫)
       ⟪sphereProj (x t i) (∑ j : ι, a t i j • x t j), u⟫ t := by
     simpa using (hx t i).inner ℝ (hasDerivAt_const t u)
-  have hcorr_cont (i : ι) : Continuous (fun s => ⟪x s i, u⟫) :=
-    (show Differentiable ℝ (fun s => ⟪x s i, u⟫) from
-      fun s => (hcorr_deriv s i).differentiableAt).continuous
   have hm_cont : Continuous (fun s => minCorr u (x s)) := by
     have hfun : (fun s => minCorr u (x s)) =
         fun s => Finset.univ.inf' hne (fun i => ⟪x s i, u⟫) :=
       funext fun s => minCorr_def u (x s)
     rw [hfun]
-    exact cont_finset_inf' hne (fun i _ => hcorr_cont i)
-  have hstep : ∀ t₀ T, t₀ ≤ T → 0 < minCorr u (x t₀) →
-      minCorr u (x t₀) ≤ minCorr u (x T) := by
-    intro t₀ T ht₀T hm0
-    by_contra hlt
-    have hgt : minCorr u (x T) < minCorr u (x t₀) := not_le.mp hlt
-    let L : ℝ := 1 + (T - t₀)
-    have hL : 0 < L := by
-      dsimp only [L]
-      linarith
-    let ε : ℝ := min (minCorr u (x t₀) / (2 * L))
-      ((minCorr u (x t₀) - minCorr u (x T)) / (2 * L))
-    have hε_pos : 0 < ε := by
-      dsimp only [ε]
-      exact lt_min (by positivity) (div_pos (by linarith) (by positivity))
-    have hε_le1 : ε * L ≤ minCorr u (x t₀) / 2 := by
-      have hle : ε ≤ minCorr u (x t₀) / (2 * L) := min_le_left _ _
-      calc ε * L ≤ (minCorr u (x t₀) / (2 * L)) * L := by gcongr
-        _ = minCorr u (x t₀) / 2 := by field_simp [hL.ne']
-    have hε_le2 : ε * L ≤ (minCorr u (x t₀) - minCorr u (x T)) / 2 := by
-      have hle : ε ≤ (minCorr u (x t₀) - minCorr u (x T)) / (2 * L) := min_le_right _ _
-      calc ε * L ≤ ((minCorr u (x t₀) - minCorr u (x T)) / (2 * L)) * L := by gcongr
-        _ = (minCorr u (x t₀) - minCorr u (x T)) / 2 := by field_simp [hL.ne']
-    let bar : ℝ → ℝ := fun s => minCorr u (x t₀) - ε * (1 + (s - t₀))
-    have hbar_cont : Continuous bar := by
-      dsimp only [bar]
-      fun_prop
-    let S : Set ℝ := Icc t₀ T ∩ {s | minCorr u (x s) ≤ bar s}
-    have hS_closed : IsClosed S :=
-      isClosed_Icc.inter (isClosed_le hm_cont hbar_cont)
-    have hT_mem : T ∈ S := by
-      refine ⟨⟨ht₀T, le_rfl⟩, ?_⟩
-      change minCorr u (x T) ≤ minCorr u (x t₀) - ε * L
-      linarith
-    have hS_ne : S.Nonempty := ⟨T, hT_mem⟩
-    have hS_bdd : BddBelow S := ⟨t₀, fun _ hs => hs.left.left⟩
-    let tstar : ℝ := sInf S
-    have htstar_mem : tstar ∈ S := hS_closed.csInf_mem hS_ne hS_bdd
-    have htstar_gt : t₀ < tstar := by
-      rcases lt_or_eq_of_le htstar_mem.left.left with h | h
-      · exact h
-      · exfalso
-        have hle : minCorr u (x tstar) ≤ bar tstar := htstar_mem.right
-        rw [← h] at hle
-        dsimp only [bar] at hle
-        linarith
-    have hbar_pos : 0 < bar tstar := by
-      dsimp only [bar]
-      have hbound : ε * (1 + (tstar - t₀)) ≤ ε * L := by
-        apply mul_le_mul_of_nonneg_left _ hε_pos.le
-        dsimp only [L]
-        linarith [htstar_mem.left.right]
-      linarith
-    have hbefore : ∀ s ∈ Ico t₀ tstar, bar s < minCorr u (x s) := by
-      intro s hs
-      by_contra hle
-      have hsS : s ∈ S := ⟨⟨hs.left, hs.right.le.trans htstar_mem.left.right⟩, not_lt.mp hle⟩
-      exact not_le_of_gt hs.right (csInf_le hS_bdd hsS)
-    have hmtstar_eq : minCorr u (x tstar) = bar tstar := by
-      apply le_antisymm htstar_mem.right
-      have hlim_le : Tendsto (fun s => minCorr u (x s) - bar s) (𝓝[<] tstar)
-          (𝓝 (minCorr u (x tstar) - bar tstar)) :=
-        ((hm_cont.sub hbar_cont).tendsto tstar).mono_left nhdsWithin_le_nhds
-      have hnn : 0 ≤ minCorr u (x tstar) - bar tstar := by
-        refine ge_of_tendsto hlim_le ?_
-        filter_upwards [Ioo_mem_nhdsLT htstar_gt] with s hs
-        linarith [hbefore s ⟨hs.left.le, hs.right⟩]
-      linarith
-    obtain ⟨i, _, hi_eq⟩ := Finset.exists_mem_eq_inf' hne (fun j => ⟪x tstar j, u⟫)
-    have hi_val : ⟪x tstar i, u⟫ = bar tstar := by
-      have hm : minCorr u (x tstar) = ⟪x tstar i, u⟫ := by
-        rw [minCorr_def]
-        exact hi_eq
-      linarith
-    have hi_min : ∀ j, ⟪x tstar i, u⟫ ≤ ⟪x tstar j, u⟫ := fun j => by
-      rw [← hi_eq]
-      exact Finset.inf'_le _ (Finset.mem_univ j)
-    have hbar_deriv : HasDerivAt bar (-ε) tstar := by
-      have h1 : HasDerivAt (fun s => 1 + (s - t₀)) 1 tstar :=
-        ((hasDerivAt_id tstar).sub_const t₀).const_add 1
-      have h2 := (h1.const_mul ε).const_sub (minCorr u (x t₀))
-      simpa using h2
-    have hdiff_deriv := (hcorr_deriv tstar i).sub hbar_deriv
-    have hslope_le :
-        ⟪sphereProj (x tstar i) (∑ j : ι, a tstar i j • x tstar j), u⟫ - (-ε) ≤ 0 := by
-      refine le_of_tendsto hdiff_deriv.tendsto_slope_zero_left ?_
-      filter_upwards [Ioo_mem_nhdsLT (show t₀ - tstar < 0 by linarith)] with δ hδ
-      rw [smul_eq_mul]
-      have hmem : tstar + δ ∈ Ico t₀ tstar := ⟨by linarith [hδ.left], by linarith [hδ.right]⟩
-      have hge_s : bar (tstar + δ) < ⟪x (tstar + δ) i, u⟫ :=
-        (hbefore (tstar + δ) hmem).trans_le (minCorr_le u (x (tstar + δ)) i)
-      have hnum_pos : 0 ≤ (⟪x (tstar + δ) i, u⟫ - bar (tstar + δ)) -
-          (⟪x tstar i, u⟫ - bar tstar) := by
-        linarith
-      exact mul_nonpos_of_nonpos_of_nonneg (inv_nonpos.mpr hδ.right.le) hnum_pos
-    have hderiv_nn :
-        0 ≤ ⟪sphereProj (x tstar i) (∑ j : ι, a tstar i j • x tstar j), u⟫ := by
-      have hge := hemisphere_minimizer_inner_ge (hunit tstar) (a_min := 0) (c₀ := 0)
-        le_rfl (ha tstar i) hi_min le_rfl (by linarith) i
-      simpa using hge
-    linarith
-  have hm0_pos : 0 < minCorr u (x 0) := (lt_minCorr_iff u (x 0) 0).mpr hpos0
-  intro t₁ ht₁ t₂ _ ht₁₂
-  have hm1_pos : 0 < minCorr u (x t₁) := lt_of_lt_of_le hm0_pos (hstep 0 t₁ ht₁ hm0_pos)
-  exact hstep t₁ t₂ ht₁₂ hm1_pos
+    exact cont_finset_inf' hne fun i _ =>
+      (show Differentiable ℝ (fun s => ⟪x s i, u⟫) from
+        fun s => (hcorr_deriv s i).differentiableAt).continuous
+  refine monotoneOn_Ici_of_barrier_deriv_nonneg hm_cont ((lt_minCorr_iff u (x 0) 0).mpr hpos0) ?_
+  intro t₀ tstar ε _ _ _ _ _ hm_pos
+  obtain ⟨i, _, hi_eq⟩ := Finset.exists_mem_eq_inf' hne (fun j => ⟪x tstar j, u⟫)
+  have hi_val : ⟪x tstar i, u⟫ = minCorr u (x tstar) := by
+    rw [minCorr_def]
+    exact hi_eq.symm
+  have hi_min : ∀ j, ⟪x tstar i, u⟫ ≤ ⟪x tstar j, u⟫ := fun j => by
+    rw [← hi_eq]
+    exact Finset.inf'_le _ (Finset.mem_univ j)
+  have hderiv_nn : 0 ≤ ⟪sphereProj (x tstar i) (∑ j : ι, a tstar i j • x tstar j), u⟫ := by
+    simpa using hemisphere_minimizer_inner_ge (hunit tstar) (a_min := 0) (c₀ := 0)
+      le_rfl (ha tstar i) hi_min le_rfl (by linarith) i
+  exact ⟨fun s => ⟪x s i, u⟫, ⟪sphereProj (x tstar i) (∑ j : ι, a tstar i j • x tstar j), u⟫,
+    hderiv_nn, hcorr_deriv tstar i, hi_val, fun s _ => minCorr_le u (x s) i⟩
 
 /-- **Unified open-hemisphere consensus theorem:** for any spherical flow
 `x_i'(t) = sphereProj (x t i) (∑ j, a t i j • x t j)` with uniformly positive weights
@@ -410,8 +298,29 @@ theorem hemisphere_consensus_of_stationarity
   exact squeeze_zero' (Eventually.of_forall fun _ => norm_nonneg _)
     ((Filter.eventually_ge_atTop (0 : ℝ)).mono hbound) hrhs_lim
 
-/-- **USA open-hemisphere consensus theorem ([Geshkovski2025]):** for the exponential USA flow
-`usaVel (fun s => Real.exp (β * s))` (for any `β : ℝ`), if all initial unit-sphere tokens lie in
+private lemma hemisphere_consensus_of_weights [Nonempty ι]
+    {u : E} (hu : ‖u‖ = 1) {x : ℝ → ι → E} {v : ℝ → ι → E}
+    {a : ℝ → ι → ι → ℝ} {a_min : ℝ} (ha_pos : 0 < a_min)
+    (hunit : ∀ t i, ‖x t i‖ = 1) (ha_ge : ∀ t i j, a_min ≤ a t i j)
+    (hrew : ∀ t i, v t i = sphereProj (x t i) (∑ j : ι, a t i j • x t j))
+    (hx : ∀ t i, HasDerivAt (fun s => x s i) (v t i) t)
+    (hpos0 : ∀ i, 0 < ⟪x 0 i, u⟫)
+    (hstat : ∀ i, Tendsto (fun t => ‖v t i‖) atTop (𝓝 0)) :
+    MonotoneOn (fun t => minCorr u (x t)) (Ici 0) ∧
+      ∀ i j : ι, Tendsto (fun t => ‖x t i - x t j‖) atTop (𝓝 0) := by
+  have hx' (t : ℝ) (i : ι) : HasDerivAt (fun s => x s i)
+      (sphereProj (x t i) (∑ j : ι, a t i j • x t j)) t := by
+    rw [← hrew t i]
+    exact hx t i
+  have hstat' (i : ι) : Tendsto (fun t =>
+      ‖sphereProj (x t i) (∑ j : ι, a t i j • x t j)‖) atTop (𝓝 0) :=
+    (hstat i).congr fun t => by rw [hrew t i]
+  exact ⟨hemisphere_minCorr_monotoneOn hunit
+      (fun t i j => ha_pos.le.trans (ha_ge t i j)) hx' hpos0,
+    fun i j => hemisphere_consensus_of_stationarity hu ha_pos hunit ha_ge hx' hpos0 hstat' i j⟩
+
+/-- Open-hemisphere consensus for exponential USA (following [Geshkovski2025]): for
+`usaVel (fun s => Real.exp (β * s))` (any `β : ℝ`), if all initial unit-sphere tokens lie in
 an open hemisphere `{z | 0 < ⟪z, u⟫}` (`‖u‖ = 1`), then `minCorr u (x t)` is nondecreasing on
 `[0, ∞)` and all pairwise distances satisfy `‖x t i - x t j‖ → 0` as `t → ∞`. -/
 theorem usa_hemisphere_consensus [Nonempty ι] (β : ℝ)
@@ -445,19 +354,11 @@ theorem usa_hemisphere_consensus [Nonempty ι] (β : ℝ)
       rw [abs_mul]
       nlinarith [abs_nonneg β]
     exact (abs_le.mp habs).left
-  have hx' (t : ℝ) (i : ι) : HasDerivAt (fun s => x s i)
-      (sphereProj (x t i) (∑ j : ι, a t i j • x t j)) t := by
-    rw [← hrew t i]
-    exact hx t i
-  have hstat (i : ι) : Tendsto (fun t =>
-      ‖sphereProj (x t i) (∑ j : ι, a t i j • x t j)‖) atTop (𝓝 0) :=
-    (usa_asymptotic_stationarity hg'_cont h0 hx i).congr fun t => by rw [hrew t i]
-  exact ⟨hemisphere_minCorr_monotoneOn hunit
-      (fun t i j => ha_pos.le.trans (ha_ge t i j)) hx' hpos0,
-    fun i j => hemisphere_consensus_of_stationarity hu ha_pos hunit ha_ge hx' hpos0 hstat i j⟩
+  exact hemisphere_consensus_of_weights hu ha_pos hunit ha_ge hrew hx hpos0
+    (usa_asymptotic_stationarity hg'_cont h0 hx)
 
-/-- **SA open-hemisphere consensus theorem ([Geshkovski2025]):** for the normalized softmax SA
-flow `saVel β` (for any `β : ℝ`), if all initial unit-sphere tokens lie in an open hemisphere
+/-- Open-hemisphere consensus for normalized softmax SA (following [Geshkovski2025]): for
+`saVel β` (any `β : ℝ`), if all initial unit-sphere tokens lie in an open hemisphere
 `{z | 0 < ⟪z, u⟫}` (`‖u‖ = 1`), then `minCorr u (x t)` is nondecreasing on `[0, ∞)` and all
 pairwise distances satisfy `‖x t i - x t j‖ → 0` as `t → ∞`. -/
 theorem sa_hemisphere_consensus [Nonempty ι] (β : ℝ)
@@ -494,16 +395,8 @@ theorem sa_hemisphere_consensus [Nonempty ι] (β : ℝ)
         nlinarith [abs_nonneg β]
       exact (abs_le.mp habs).left
     exact mul_le_mul hinv hexp (Real.exp_pos _).le (inv_nonneg.mpr hZ_pos.le)
-  have hx' (t : ℝ) (i : ι) : HasDerivAt (fun s => x s i)
-      (sphereProj (x t i) (∑ j : ι, a t i j • x t j)) t := by
-    rw [← hrew t i]
-    exact hx t i
-  have hstat (i : ι) : Tendsto (fun t =>
-      ‖sphereProj (x t i) (∑ j : ι, a t i j • x t j)‖) atTop (𝓝 0) :=
-    (sa_asymptotic_stationarity β h0 hx i).congr fun t => by rw [hrew t i]
-  exact ⟨hemisphere_minCorr_monotoneOn hunit
-      (fun t i j => ha_pos.le.trans (ha_ge t i j)) hx' hpos0,
-    fun i j => hemisphere_consensus_of_stationarity hu ha_pos hunit ha_ge hx' hpos0 hstat i j⟩
+  exact hemisphere_consensus_of_weights hu ha_pos hunit ha_ge hrew hx hpos0
+    (sa_asymptotic_stationarity β h0 hx)
 
 /-! ### Kuramoto–Lohe (`β = 0`) dynamics, equilibria, and synchronization -/
 
@@ -548,7 +441,7 @@ theorem loheEnergy_eq_half_norm_meanToken_sq (x : ι → E) :
   simp only [id_eq, inner_sum, mul_inv]
   ring
 
-/-- **Kuramoto–Lohe energy dissipation identity ([Geshkovski2025]):** along any spherical Lohe
+/-- Kuramoto–Lohe energy dissipation identity (following [Geshkovski2025]): along any spherical Lohe
 trajectory, `d/dt (½ ‖meanToken (x t)‖²) = |ι|⁻¹ * ∑ i, ‖loheVel (x t) i‖²`. -/
 theorem lohe_energy_deriv {x : ℝ → ι → E} {t : ℝ}
     (hunit : ∀ i, ‖x t i‖ = 1)
@@ -568,7 +461,7 @@ theorem lohe_energy_deriv {x : ℝ → ι → E} {t : ℝ}
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [loheVel_eq_usaVel]
 
-/-- **Classification of open-hemisphere Kuramoto–Lohe equilibria ([Geshkovski2025]):** every
+/-- Classification of open-hemisphere Kuramoto–Lohe equilibria (following [Geshkovski2025]): every
 unit-sphere equilibrium of `loheVel` lying in an open hemisphere `{z | 0 < ⟪z, u⟫}` has nonzero
 centroid, satisfies `x i = ‖meanToken x‖⁻¹ • meanToken x` for every `i`, and is therefore a
 single-cluster consensus configuration `x i = x j`. -/
@@ -608,7 +501,7 @@ theorem lohe_equilibrium_hemisphere [Nonempty ι] {u : E} {x : ι → E}
       _ = ‖meanToken x‖⁻¹ • meanToken x := by rw [← hi]
   exact ⟨hmean_ne, halign, fun i j => (halign i).trans (halign j).symm⟩
 
-/-- **Kuramoto–Lohe open-hemisphere synchronization ([Geshkovski2025]):** any spherical Lohe
+/-- Kuramoto–Lohe open-hemisphere synchronization (following [Geshkovski2025]): any spherical Lohe
 trajectory starting in an open hemisphere `{z | 0 < ⟪z, u⟫}` (`‖u‖ = 1`) has nondecreasing minimum
 correlation with `u`, pairwise distances `‖x t i - x t j‖ → 0`, and order parameter
 `‖meanToken (x t)‖ → 1` as `t → ∞`. -/
