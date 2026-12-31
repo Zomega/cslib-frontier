@@ -35,8 +35,7 @@ following the setting of Geshkovski, Letrouit, Polyanskiy, and Rigollet [Geshkov
   minimizer lower bound `hemisphere_minimizer_inner_ge`, and positive invariance / monotonicity
   `hemisphere_minCorr_monotoneOn` along any nonnegative-weight spherical flow starting in an open
   hemisphere `{z | 0 < ⟪z, u⟫}`.
-* **Open-hemisphere consensus:** the unified stationarity-to-consensus bridge
-  `hemisphere_consensus_of_stationarity`, instantiated for exponential USA
+* **Open-hemisphere consensus:** open-hemisphere pairwise consensus for exponential USA
   (`usa_hemisphere_consensus`) and normalized softmax SA (`sa_hemisphere_consensus`).
 * **Kuramoto–Lohe (`β = 0`) dynamics:** empirical centroid `meanToken`, velocity field `loheVel`,
   identifications `loheVel_eq_usaVel` and `loheVel_eq_saVel_zero`, order-parameter energy identity
@@ -220,7 +219,7 @@ theorem hemisphere_minCorr_monotoneOn [Nonempty ι]
 `a t i j ≥ a_min > 0` and vanishing velocities `‖x_i'(t)‖ → 0`, if all initial tokens lie in an
 open hemisphere `{z | 0 < ⟪z, u⟫}`, then all pairwise distances satisfy
 `‖x t j - x t k‖ → 0` as `t → ∞`. -/
-theorem hemisphere_consensus_of_stationarity
+private theorem hemisphere_consensus_of_stationarity
     {u : E}
     {x : ℝ → ι → E} {a : ℝ → ι → ι → ℝ} {a_min : ℝ} (ha_pos : 0 < a_min)
     (hunit : ∀ t i, ‖x t i‖ = 1)
