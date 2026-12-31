@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.BinaryKL
 public import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
-import Mathlib.Data.Finset.Powerset
 import Mathlib.Tactic.Linarith
 
 /-!
