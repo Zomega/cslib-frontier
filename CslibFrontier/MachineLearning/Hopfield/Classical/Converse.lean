@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.MachineLearning.Hopfield.Classical.Capacity
+public import CslibFrontier.MachineLearning.Hopfield.Classical.Dynamics
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
 import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
+import CslibFrontier.MachineLearning.Hopfield.Classical.Capacity
 import CslibFrontier.Probability.BitString.Rademacher.Tail
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
@@ -358,7 +359,14 @@ private theorem mprv_converse_split_prob_le {m K L N : ℕ} (hKL : K + L = N)
     have hf_nn : 0 ≤ 𝔼 s : Fin m → Bool, f s := expect_boole_nonneg _
     change (𝔼 ζ : Fin m → Fin K → Bool,
         if ∀ i₀ : Fin K, ∑ ν, a ν * signVal (ζ ν i₀) ≤ (1 + 2 * ε) * Nr then (1 : ℝ) else 0) ≤ _
-    simp_rw [boole_forall_eq_prod]
+    have hprod_eq (ζ : Fin m → Fin K → Bool) :
+        (if ∀ i₀ : Fin K, ∑ ν, a ν * signVal (ζ ν i₀) ≤ (1 + 2 * ε) * Nr then (1 : ℝ) else 0) =
+        ∏ i₀ : Fin K,
+          if ∑ ν, a ν * signVal (ζ ν i₀) ≤ (1 + 2 * ε) * Nr then (1 : ℝ) else 0 := by
+      simpa using (Finset.prod_boole (s := Finset.univ)
+        (p := fun i₀ : Fin K => ∑ ν, a ν * signVal (ζ ν i₀) ≤ (1 + 2 * ε) * Nr)
+        (M₀ := ℝ)).symm
+    simp_rw [hprod_eq]
     rw [expect_prod_coord_eq_pow f, Fintype.card_fin]
     calc (𝔼 s : Fin m → Bool, f s) ^ K ≤ (Real.exp (-q)) ^ K := pow_le_pow_left₀ hf_nn hf_avg K
       _ = Real.exp (-((K : ℝ) * q)) := by

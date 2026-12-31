@@ -104,20 +104,6 @@ theorem expect_boole_le_one {𝕜 : Type*} [Semifield 𝕜] [LinearOrder 𝕜] [
   · simp [univ_eq_empty]
   · exact expect_le univ_nonempty fun i _ => by split_ifs <;> norm_num
 
-/-- A universal indicator over a finite index type equals the product of the pointwise
-indicators. -/
-theorem boole_forall_eq_prod {κ 𝕜 : Type*} [Fintype κ] [CommMonoidWithZero 𝕜]
-    (p : κ → Prop) [∀ k, Decidable (p k)] [Decidable (∀ k, p k)] :
-    (if ∀ k, p k then (1 : 𝕜) else 0) = ∏ k : κ, if p k then (1 : 𝕜) else 0 := by
-  by_cases h : ∀ k, p k
-  · rw [ite_eq_left h]
-    symm
-    exact prod_eq_one fun k _ => ite_eq_left (h k)
-  · rw [ite_eq_right h]
-    obtain ⟨k₀, hk₀⟩ := not_forall.mp h
-    symm
-    exact prod_eq_zero (mem_univ k₀) (ite_eq_right hk₀)
-
 end Cslib.ForMathlib.Fintype
 
 namespace Cslib.ForMathlib.Fin
