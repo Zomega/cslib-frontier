@@ -11,18 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
-public import Mathlib.Topology.MetricSpace.Lipschitz
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 import CslibFrontier.Foundations.Probability.Gaussian.WishartSpectral
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Probability.Distributions.Gaussian.Fernique
-import Mathlib.Tactic.FunProp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Push
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.MetricSpace.ProperSpace.Real
 
 /-!
 # Closed convex cones, Moreau polar duality, statistical dimension, and subspace cones
@@ -33,8 +27,7 @@ orthant cones on top of `Cslib.metricProjection` and `Cslib.distToSet`
 `ProbabilityTheory.stdGaussian`:
 
 1. **Closed convex cones and polar cones**: `IsClosedConvexCone C` and the polar cone
-   `polarCone C = {u | ∀ x ∈ C, ⟪u, x⟫ ≤ 0}` in a real inner product space, together with
-   `1`-Lipschitz continuity of `Cslib.distToSet` for any nonempty complete convex set.
+   `polarCone C = {u | ∀ x ∈ C, ⟪u, x⟫ ≤ 0}` in a real inner product space.
 2. **Moreau's cone decomposition and the bipolar theorem**: for every closed convex cone `C` in a
    complete real inner product space, `z - Π_C(z) ∈ C°`, `⟪Π_C(z), z - Π_C(z)⟫ = 0`,
    `‖z‖² = ‖Π_C(z)‖² + dist(z, C)²`, `Π_{C°}(z) = z - Π_C(z)`, and `C°° = C`, plus the polar
@@ -61,7 +54,6 @@ orthant cones on top of `Cslib.metricProjection` and `Cslib.distToSet`
 
 ## Main results
 
-* `Cslib.ForMathlib.lipschitzWith_distToSet`: `Cslib.distToSet S` is `1`-Lipschitz.
 * `Cslib.ForMathlib.metricProjection_moreau`: Moreau's orthogonal cone decomposition.
 * `Cslib.ForMathlib.metricProjection_polarCone`: dual projection `Π_{C°}(z) = z - Π_C(z)`.
 * `Cslib.ForMathlib.mem_iff_polarCone`, `Cslib.ForMathlib.polarCone_polarCone`: bipolar theorem.
@@ -96,7 +88,7 @@ open scoped BigOperators NNReal RealInnerProductSpace Topology
 
 namespace Cslib.ForMathlib
 
-/-! ### 1. Closed convex cones, polar cones, and `1`-Lipschitz distance -/
+/-! ### 1. Closed convex cones and polar cones -/
 
 section ClosedConvexCone
 
@@ -123,44 +115,33 @@ theorem IsClosedConvexCone.isComplete [CompleteSpace E] {C : Set E} (hC : IsClos
   hC.isClosed.isComplete
 
 /-- The polar cone `C° = {u ∈ E | ∀ x ∈ C, ⟪u, x⟫ ≤ 0}` of a set `C ⊆ E`. -/
-@[expose] def polarCone (C : Set E) : Set E :=
+def polarCone (C : Set E) : Set E :=
   {u | ∀ x ∈ C, ⟪u, x⟫ ≤ 0}
 
 /-- Membership characterization of `polarCone C`. -/
-theorem mem_polarCone_iff {C : Set E} {u : E} : u ∈ polarCone C ↔ ∀ x ∈ C, ⟪u, x⟫ ≤ 0 :=
-  Iff.rfl
+@[simp]
+theorem mem_polarCone_iff {C : Set E} {u : E} : u ∈ polarCone C ↔ ∀ x ∈ C, ⟪u, x⟫ ≤ 0 := by
+  rfl
 
 /-- `polarCone C` is always a closed convex cone. -/
 theorem isClosedConvexCone_polarCone (C : Set E) : IsClosedConvexCone (polarCone C) where
   isClosed := by
     have h : polarCone C = ⋂ x ∈ C, {u : E | ⟪u, x⟫ ≤ 0} := by
       ext u
-      simp only [polarCone, mem_ofPred_eq, mem_iInter]
+      simp only [mem_polarCone_iff, mem_ofPred_eq, mem_iInter]
     rw [h]
     exact isClosed_biInter fun x _ => isClosed_le (continuous_id.inner continuous_const)
       continuous_const
   convex := fun u₁ hu₁ u₂ hu₂ a b ha hb _ x hx => by
+    rw [mem_polarCone_iff] at hu₁ hu₂
     rw [inner_add_left, real_inner_smul_left, real_inner_smul_left]
     nlinarith [hu₁ x hx, hu₂ x hx]
   zero_mem := fun x _ => by
     simp
   smul_mem := fun hc _ hu x hx => by
+    rw [mem_polarCone_iff] at hu
     rw [real_inner_smul_left]
     exact mul_nonpos_of_nonneg_of_nonpos hc (hu x hx)
-
-/-- Euclidean distance `Cslib.distToSet S` to a nonempty complete convex set is `1`-Lipschitz. -/
-theorem lipschitzWith_distToSet {S : Set E} (hne : S.Nonempty) (hc : IsComplete S)
-    (hS : Convex ℝ S) : LipschitzWith (1 : ℝ≥0) (distToSet S) := by
-  have hstep : ∀ x y : E, distToSet S x ≤ distToSet S y + ‖x - y‖ := fun x y => by
-    have hy : metricProjection S y ∈ S := Cslib.metricProjection_mem hne hc hS y
-    calc distToSet S x ≤ ‖x - metricProjection S y‖ := Cslib.distToSet_le_norm_sub hc hS hy x
-      _ = ‖(y - metricProjection S y) + (x - y)‖ := by
-        congr 1
-        abel
-      _ ≤ distToSet S y + ‖x - y‖ := norm_add_le _ _
-  refine LipschitzWith.of_dist_le_mul fun x y => ?_
-  simp only [NNReal.coe_one, one_mul, dist_eq_norm, Real.norm_eq_abs, abs_le]
-  exact ⟨by linarith [hstep y x, norm_sub_rev x y], by linarith [hstep x y]⟩
 
 end ClosedConvexCone
 
@@ -424,180 +405,42 @@ theorem smul_mem_subspaceCone {ι : Type*} (W : Submodule ℝ (EuclideanSpace �
   simp only [PiLp.smul_apply, smul_eq_mul]
   exact mul_nonneg hc (hu i)
 
-private theorem exists_unit_neg_nonneg_of_unbounded {ι : Type*} [Fintype ι]
-    (W : Submodule ℝ (EuclideanSpace ℝ ι)) {z : ℕ → EuclideanSpace ℝ ι}
-    {z₀ : EuclideanSpace ℝ ι} (hlim : Tendsto z atTop (𝓝 z₀))
-    {w : ℕ → EuclideanSpace ℝ ι} (hw : ∀ m, w m ∈ W) (hwle : ∀ m i, w m i ≤ z m i)
-    (hunb : ∀ R : ℝ, ∃ m, R < ‖w m‖) :
-    ∃ v₀ ∈ W, ‖v₀‖ = 1 ∧ ∀ i, 0 ≤ (-v₀) i := by
-  choose ψ hψ using fun k : ℕ => hunb ((k : ℝ) + 1)
-  obtain ⟨M₀, hM₀⟩ := (Metric.isBounded_range_of_tendsto z hlim).subset_closedBall 0
-  let M : ℝ := max M₀ 0
-  have hM : ∀ m, ‖z m‖ ≤ M := fun m =>
-    (mem_closedBall_zero_iff.mp (hM₀ ⟨m, rfl⟩)).trans (le_max_left _ _)
-  let v : ℕ → EuclideanSpace ℝ ι := fun k => ‖w (ψ k)‖⁻¹ • w (ψ k)
-  have hvn : ∀ k, v k ∈ Metric.sphere (0 : EuclideanSpace ℝ ι) 1 := fun k => by
-    have hp : 0 < ‖w (ψ k)‖ := lt_trans (by positivity) (hψ k)
-    rw [mem_sphere_zero_iff_norm, norm_smul, Real.norm_of_nonneg (inv_nonneg.mpr hp.le),
-      inv_mul_cancel₀ hp.ne']
-  obtain ⟨v₀, hv₀_sp, φ, hφ_mono, hφ_lim⟩ :=
-    (isCompact_sphere (0 : EuclideanSpace ℝ ι) 1).tendsto_subseq hvn
-  have hv₀_W : v₀ ∈ W := W.isClosed_of_finiteDimensional.mem_of_tendsto hφ_lim
-    (Eventually.of_forall fun k => W.smul_mem _ (hw (ψ (φ k))))
-  refine ⟨v₀, hv₀_W, mem_sphere_zero_iff_norm.mp hv₀_sp, fun i => ?_⟩
-  have hinv : Tendsto (fun k : ℕ => M * ‖w (ψ (φ k))‖⁻¹) atTop (𝓝 0) := by
-    have h0 : Tendsto (fun k : ℕ => M * ((k : ℝ) + 1)⁻¹) atTop (𝓝 0) := by
-      simpa using (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).const_mul M
-    refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds h0
-      (fun k => mul_nonneg (le_max_right _ _) (inv_nonneg.mpr (norm_nonneg _))) fun k => ?_
-    refine mul_le_mul_of_nonneg_left ?_ (le_max_right _ _)
-    have hk : (k : ℝ) + 1 ≤ (φ k : ℝ) + 1 := by
-      exact_mod_cast Nat.add_le_add_right (hφ_mono.id_le k) 1
-    exact (inv_le_inv₀ (lt_of_le_of_lt (by positivity) (hψ (φ k))) (by positivity)).mpr
-      (hk.trans (hψ (φ k)).le)
-  have hle : ∀ k, v (φ k) i ≤ M * ‖w (ψ (φ k))‖⁻¹ := fun k => by
-    have hp : 0 < ‖w (ψ (φ k))‖ := lt_trans (by positivity) (hψ (φ k))
-    have hzi : z (ψ (φ k)) i ≤ M :=
-      (le_abs_self _).trans
-        ((Real.norm_eq_abs _ ▸ PiLp.norm_apply_le (z (ψ (φ k))) i).trans (hM _))
-    simp only [v, PiLp.smul_apply, smul_eq_mul]
-    rw [mul_comm M]
-    exact mul_le_mul_of_nonneg_left ((hwle (ψ (φ k)) i).trans hzi) (inv_nonneg.mpr hp.le)
-  have hvle : v₀ i ≤ 0 := le_of_tendsto_of_tendsto
-    ((PiLp.continuous_apply 2 _ i).continuousAt.tendsto.comp hφ_lim) hinv (Eventually.of_forall hle)
-  simp only [PiLp.neg_apply]
-  linarith
-
-private theorem isClosed_subspace_add_nonneg_of_pointed {ι : Type*} [Finite ι]
-    (W : Submodule ℝ (EuclideanSpace ℝ ι))
-    (hpt : ∀ w ∈ W, (∀ i, 0 ≤ w i) → w = 0) :
-    IsClosed {z : EuclideanSpace ℝ ι | ∃ w ∈ W, ∀ i, w i ≤ z i} := by
-  have : Fintype ι := Fintype.ofFinite ι
-  rw [← isSeqClosed_iff_isClosed]
-  intro z z₀ hz hlim
-  choose w hw hwle using hz
-  by_cases hbdd : ∃ R : ℝ, ∀ m, ‖w m‖ ≤ R
-  · rcases hbdd with ⟨R, hR⟩
-    obtain ⟨w₀, _, φ, hφ_mono, hφ_lim⟩ :=
-      (isCompact_closedBall (0 : EuclideanSpace ℝ ι) R).tendsto_subseq
-        (fun m => mem_closedBall_zero_iff.mpr (hR m))
-    have hw₀ : w₀ ∈ W := W.isClosed_of_finiteDimensional.mem_of_tendsto hφ_lim
-      (Eventually.of_forall fun k => hw (φ k))
-    refine ⟨w₀, hw₀, fun i => ?_⟩
-    exact le_of_tendsto_of_tendsto
-      ((PiLp.continuous_apply 2 _ i).continuousAt.tendsto.comp hφ_lim)
-      ((PiLp.continuous_apply 2 _ i).continuousAt.tendsto.comp (hlim.comp hφ_mono.tendsto_atTop))
-      (Eventually.of_forall fun k => hwle (φ k) i)
-  · exfalso
-    push Not at hbdd
-    obtain ⟨v₀, hv₀_W, hv₀_norm, hneg_nn⟩ :=
-      exists_unit_neg_nonneg_of_unbounded W hlim hw hwle hbdd
-    have hv₀_zero : -v₀ = 0 := hpt (-v₀) (W.neg_mem hv₀_W) hneg_nn
-    rw [neg_eq_zero.mp hv₀_zero, norm_zero] at hv₀_norm
-    norm_num at hv₀_norm
-
-open Classical in
-private theorem exists_max_support_nonneg {ι : Type*} [Fintype ι]
-    (W : Submodule ℝ (EuclideanSpace ℝ ι)) :
-    let S : Finset ι := Finset.univ.filter fun i => ∃ w ∈ W, (∀ j, 0 ≤ w j) ∧ 0 < w i
-    ∃ wStar ∈ W, (∀ j, 0 ≤ wStar j) ∧ (∀ i ∈ S, 0 < wStar i) ∧ (∀ j, j ∉ S → wStar j = 0) := by
-  intro S
-  let ws : ι → EuclideanSpace ℝ ι := fun i =>
-    if h : ∃ w ∈ W, (∀ j, 0 ≤ w j) ∧ 0 < w i then Classical.choose h else 0
-  have hws_W : ∀ i, ws i ∈ W := fun i => by
-    dsimp only [ws]
-    split_ifs with h
-    · exact (Classical.choose_spec h).1
-    · exact W.zero_mem
-  have hws_nn : ∀ i j, 0 ≤ ws i j := fun i j => by
-    dsimp only [ws]
-    split_ifs with h
-    · exact (Classical.choose_spec h).2.1 j
-    · exact le_rfl
-  let wStar : EuclideanSpace ℝ ι := ∑ i ∈ S, ws i
-  have hwStar_W : wStar ∈ W := W.sum_mem fun i _ => hws_W i
-  have hwStar_nn : ∀ j, 0 ≤ wStar j := fun j => by
-    simp only [wStar, WithLp.ofLp_sum, Finset.sum_apply]
-    exact Finset.sum_nonneg fun i _ => hws_nn i j
-  have hwStar_pos : ∀ i ∈ S, 0 < wStar i := fun i hi => by
-    have hex : ∃ w ∈ W, (∀ j, 0 ≤ w j) ∧ 0 < w i := (Finset.mem_filter.mp hi).2
-    have hpi : 0 < ws i i := by
-      dsimp only [ws]
-      rw [dite_eq_left hex]
-      exact (Classical.choose_spec hex).2.2
-    simp only [wStar, WithLp.ofLp_sum, Finset.sum_apply]
-    exact lt_of_lt_of_le hpi (Finset.single_le_sum (fun k _ => hws_nn k i) hi)
-  refine ⟨wStar, hwStar_W, hwStar_nn, hwStar_pos, fun j hj => ?_⟩
-  by_contra hne
-  have hpos : 0 < wStar j := lt_of_le_of_ne (hwStar_nn j) (Ne.symm hne)
-  exact hj (Finset.mem_filter.mpr ⟨Finset.mem_univ j, wStar, hwStar_W, hwStar_nn, hpos⟩)
-
 /-- For every linear subspace `W ⊆ EuclideanSpace ℝ ι`, `subspaceCone W = W + ℝ₊^ι` is closed. -/
 theorem isClosed_subspaceCone {ι : Type*} [Finite ι] (W : Submodule ℝ (EuclideanSpace ℝ ι)) :
     IsClosed (subspaceCone W) := by
-  classical
   have : Fintype ι := Fintype.ofFinite ι
-  let S : Finset ι := Finset.univ.filter fun i => ∃ w ∈ W, (∀ j, 0 ≤ w j) ∧ 0 < w i
-  obtain ⟨wStar, hwStar_W, _, hwStar_pos, hwStar_zero⟩ := exists_max_support_nonneg W
-  let ι' := {j : ι // j ∉ S}
-  let proj : EuclideanSpace ℝ ι →ₗ[ℝ] EuclideanSpace ℝ ι' :=
-    { toFun := fun z => WithLp.toLp 2 fun j => z j.val
-      map_add' := fun _ _ => rfl
-      map_smul' := fun _ _ => rfl }
-  have hproj_cont : Continuous proj :=
-    (PiLp.continuous_toLp 2 _).comp (continuous_pi fun j => PiLp.continuous_apply 2 _ j.val)
-  have hlift : ∀ f : EuclideanSpace ℝ ι, ∃ M : ℝ, 0 ≤ M ∧ ∀ i ∈ S, 0 ≤ f i + M * wStar i :=
-    fun f => by
-      let M : ℝ := ∑ i ∈ S, max (-f i) 0 / wStar i
-      refine ⟨M, Finset.sum_nonneg fun i hi => div_nonneg (le_max_right _ _) (hwStar_pos i hi).le,
-        fun i hi => ?_⟩
-      have hle : max (-f i) 0 / wStar i ≤ M := Finset.single_le_sum
-        (f := fun k => max (-f k) 0 / wStar k)
-        (fun k hk => div_nonneg (le_max_right _ _) (hwStar_pos k hk).le) hi
-      have hmul : max (-f i) 0 ≤ M * wStar i := (div_le_iff₀ (hwStar_pos i hi)).mp hle
-      linarith [le_max_left (-f i) 0]
-  have hpt : ∀ v ∈ W.map proj, (∀ j : ι', 0 ≤ v j) → v = 0 := by
-    rintro _ ⟨w, hw, rfl⟩ hv
-    obtain ⟨M, _, hM⟩ := hlift w
-    have hnn : ∀ j : ι, 0 ≤ (w + M • wStar) j := fun j => by
-      by_cases hj : j ∈ S
-      · simpa only [PiLp.add_apply, PiLp.smul_apply, smul_eq_mul] using hM j hj
-      · have h0 : wStar j = 0 := hwStar_zero j hj
-        have hvj : 0 ≤ w j := hv ⟨j, hj⟩
-        simp only [PiLp.add_apply, PiLp.smul_apply, smul_eq_mul, h0, mul_zero, add_zero]
-        exact hvj
-    ext ⟨j, hj⟩
-    refine le_antisymm ?_ (hv ⟨j, hj⟩)
-    by_contra hpos
-    push Not at hpos
-    have hp : 0 < (w + M • wStar) j := by
-      have h0 : wStar j = 0 := hwStar_zero j hj
-      have hpos' : 0 < w j := hpos
-      simp only [PiLp.add_apply, PiLp.smul_apply, smul_eq_mul, h0, mul_zero, add_zero]
-      exact hpos'
-    exact hj (Finset.mem_filter.mpr
-      ⟨Finset.mem_univ j, w + M • wStar, W.add_mem hw (W.smul_mem M hwStar_W), hnn, hp⟩)
-  have heq :
-      subspaceCone W =
-        proj ⁻¹' {v : EuclideanSpace ℝ ι' | ∃ w' ∈ W.map proj, ∀ j, w' j ≤ v j} := by
-    ext z
-    simp only [mem_subspaceCone_iff, mem_preimage, mem_ofPred_eq]
+  let b := Module.finBasis ℝ W
+  let A : Matrix ι (Fin (Module.finrank ℝ W)) ℝ := fun i j => (b j : EuclideanSpace ℝ ι) i
+  have hmem : ∀ z : EuclideanSpace ℝ ι,
+      z ∈ subspaceCone W ↔
+        ∃ x : Fin (Module.finrank ℝ W) → ℝ, Matrix.mulVec A x ≤ z.ofLp := fun z => by
+    rw [mem_subspaceCone_iff]
     constructor
     · rintro ⟨w, hw, hle⟩
-      exact ⟨proj w, ⟨w, hw, rfl⟩, fun j => hle j.val⟩
-    · rintro ⟨_, ⟨w, hw, rfl⟩, hle⟩
-      obtain ⟨M, _, hM⟩ := hlift (z - w)
-      refine ⟨w - M • wStar, W.sub_mem hw (W.smul_mem M hwStar_W), fun j => ?_⟩
-      by_cases hj : j ∈ S
-      · have hMj := hM j hj
-        simp only [PiLp.sub_apply, PiLp.smul_apply, smul_eq_mul] at hMj ⊢
-        linarith
-      · have h0 : wStar j = 0 := hwStar_zero j hj
-        have hlej : w j ≤ z j := hle ⟨j, hj⟩
-        simp only [PiLp.sub_apply, PiLp.smul_apply, smul_eq_mul, h0, mul_zero, sub_zero]
-        exact hlej
+      refine ⟨b.repr ⟨w, hw⟩, fun i => ?_⟩
+      have hw_eq : (∑ j, b.repr ⟨w, hw⟩ j • (b j : EuclideanSpace ℝ ι)) = w := by
+        simpa only [Submodule.coe_sum, Submodule.coe_smul] using
+          congrArg Subtype.val (b.sum_repr ⟨w, hw⟩)
+      have hcoord : Matrix.mulVec A (b.repr ⟨w, hw⟩) i = w i := by
+        conv_rhs => rw [← hw_eq]
+        simp [A, Matrix.mulVec, dotProduct, mul_comm]
+      rw [hcoord]
+      exact hle i
+    · rintro ⟨x, hx⟩
+      refine ⟨∑ j, x j • (b j : EuclideanSpace ℝ ι),
+        W.sum_mem fun j _ => W.smul_mem (x j) (b j).property, fun i => ?_⟩
+      have hcoord : (∑ j, x j • (b j : EuclideanSpace ℝ ι)) i = Matrix.mulVec A x i := by
+        simp [A, Matrix.mulVec, dotProduct, mul_comm]
+      rw [hcoord]
+      exact hx i
+  have heq : subspaceCone W =
+      ⋂ y ∈ {y : ι → ℝ | 0 ≤ y ∧ Matrix.vecMul y A = 0},
+        {z : EuclideanSpace ℝ ι | 0 ≤ y ⬝ᵥ z.ofLp} := by
+    ext z
+    simp only [hmem, Matrix.exists_mulVec_le_iff, mem_iInter, mem_ofPred_eq, and_imp]
   rw [heq]
-  exact (isClosed_subspace_add_nonneg_of_pointed (W.map proj) hpt).preimage hproj_cont
+  exact isClosed_biInter fun y _ => isClosed_le continuous_const
+    (continuous_finsetSum _ fun i _ => continuous_const.mul (PiLp.continuous_apply 2 _ i))
 
 /-- `subspaceCone W` is a closed convex cone for every linear subspace `W`. -/
 theorem isClosedConvexCone_subspaceCone {ι : Type*} [Fintype ι]
@@ -629,6 +472,15 @@ private theorem sub_add_max_sq_eq (a b : ℝ) :
   · rw [max_eq_right h, max_eq_left (by linarith)]
     ring
 
+private theorem exists_subspaceCone_posPart_sq {ι : Type*} [Fintype ι]
+    {W : Submodule ℝ (EuclideanSpace ℝ ι)} {w : EuclideanSpace ℝ ι} (hw : w ∈ W)
+    (z : EuclideanSpace ℝ ι) :
+    ∃ c ∈ subspaceCone W, ∑ i : ι, (z i - c i) ^ 2 = ∑ i : ι, max (w i - z i) 0 ^ 2 := by
+  refine ⟨WithLp.toLp 2 fun i => w i + max (z i - w i) 0,
+    ⟨w, hw, WithLp.toLp 2 fun i => max (z i - w i) 0, fun _ => le_max_right _ _, by
+      ext i
+      rfl⟩, Finset.sum_congr rfl fun i _ => sub_add_max_sq_eq (z i) (w i)⟩
+
 /-- For every subspace `W ⊆ EuclideanSpace ℝ ι` and `z`, the squared positive-part distance
 `w ↦ ∑ i, max (w i - z i) 0 ^ 2` attains its minimum over `W`, and that minimum lower-bounds
 `∑ i, (z i - c i) ^ 2` for every `c ∈ subspaceCone W`. -/
@@ -659,13 +511,8 @@ theorem exists_min_posPart_sq_subspace {ι : Type*} [Fintype ι]
     rw [EuclideanSpace.real_norm_sq_eq (z - c)] at h1
     exact hlo.trans h1
   refine ⟨w₀, hw₀, fun w hw => ?_, hcone⟩
-  let c : EuclideanSpace ℝ ι := WithLp.toLp 2 fun i => w i + max (z i - w i) 0
-  have hc : c ∈ subspaceCone W :=
-    ⟨w, hw, WithLp.toLp 2 fun i => max (z i - w i) 0, fun _ => le_max_right _ _, by
-      ext i
-      rfl⟩
-  refine (hcone c hc).trans_eq (Finset.sum_congr rfl fun i _ => ?_)
-  exact sub_add_max_sq_eq (z i) (w i)
+  obtain ⟨c, hc, hceq⟩ := exists_subspaceCone_posPart_sq hw z
+  exact (hcone c hc).trans_eq hceq
 
 /-- Exact squared Euclidean distance to `subspaceCone W`:
 `dist(z, subspaceCone W)² = inf_{w ∈ W} ∑ i, max (w i - z i) 0 ^ 2`. -/
@@ -681,16 +528,11 @@ theorem distToSet_subspaceCone_sq {ι : Type*} [Fintype ι]
     rw [distToSet, EuclideanSpace.real_norm_sq_eq]
     exact hcone _ hpC
   have h2 : distToSet (subspaceCone W) z ^ 2 ≤ ∑ i : ι, max (w₀ i - z i) 0 ^ 2 := by
-    let c : EuclideanSpace ℝ ι := WithLp.toLp 2 fun i => w₀ i + max (z i - w₀ i) 0
-    have hc : c ∈ subspaceCone W :=
-      ⟨w₀, hw₀, WithLp.toLp 2 fun i => max (z i - w₀ i) 0, fun _ => le_max_right _ _, by
-        ext i
-        rfl⟩
+    obtain ⟨c, hc, hceq⟩ := exists_subspaceCone_posPart_sq hw₀ z
     have hle := pow_le_pow_left₀ (Cslib.distToSet_nonneg _ _)
       (Cslib.distToSet_le_norm_sub hC.isComplete hC.convex hc z) 2
     rw [EuclideanSpace.real_norm_sq_eq (z - c)] at hle
-    refine hle.trans_eq (Finset.sum_congr rfl fun i _ => ?_)
-    exact sub_add_max_sq_eq (z i) (w₀ i)
+    exact hle.trans_eq hceq
   have hinf :
       sInf ((fun w : EuclideanSpace ℝ ι => ∑ i : ι, max (w i - z i) 0 ^ 2) '' (W : Set _)) =
         ∑ i : ι, max (w₀ i - z i) 0 ^ 2 :=
