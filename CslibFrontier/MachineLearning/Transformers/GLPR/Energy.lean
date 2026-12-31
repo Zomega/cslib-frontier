@@ -140,7 +140,7 @@ theorem interactionEnergy_le_of_bound [Nonempty ι] {g : ℝ → ℝ} {M : ℝ}
   calc (2 * (Fintype.card ι : ℝ) ^ 2)⁻¹ * ∑ i : ι, ∑ j : ι, g ⟪x i, x j⟫
       ≤ (2 * (Fintype.card ι : ℝ) ^ 2)⁻¹ * ∑ _i : ι, ∑ _j : ι, M := by
         gcongr with i _ j _
-        exact hg _ (inner_mem_Icc_of_unit (hx i) (hx j))
+        exact hg _ (real_inner_mem_Icc_of_norm_eq_one (hx i) (hx j))
     _ = M / 2 := by
         simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
         field_simp [hNpos.ne']
@@ -243,7 +243,8 @@ theorem saPartition_ge (β : ℝ) {x : ι → E} (hx : ∀ j, ‖x j‖ = 1) (i 
         simp [Finset.sum_const, nsmul_eq_mul]
     _ ≤ ∑ j : ι, Real.exp (β * ⟪x i, x j⟫) := by
         gcongr with j _
-        have hin : |⟪x i, x j⟫| ≤ 1 := abs_le.mpr (inner_mem_Icc_of_unit (hx i) (hx j))
+        have hin : |⟪x i, x j⟫| ≤ 1 :=
+          abs_le.mpr (real_inner_mem_Icc_of_norm_eq_one (hx i) (hx j))
         have habs : |β * ⟪x i, x j⟫| ≤ |β| := by
           rw [abs_mul]
           nlinarith [abs_nonneg β]
@@ -255,7 +256,8 @@ theorem saPartition_le (β : ℝ) {x : ι → E} (hx : ∀ j, ‖x j‖ = 1) (i 
   rw [saPartition_def]
   calc ∑ j : ι, Real.exp (β * ⟪x i, x j⟫) ≤ ∑ _j : ι, Real.exp |β| := by
         gcongr with j _
-        have hin : |⟪x i, x j⟫| ≤ 1 := abs_le.mpr (inner_mem_Icc_of_unit (hx i) (hx j))
+        have hin : |⟪x i, x j⟫| ≤ 1 :=
+          abs_le.mpr (real_inner_mem_Icc_of_norm_eq_one (hx i) (hx j))
         have habs : |β * ⟪x i, x j⟫| ≤ |β| := by
           rw [abs_mul]
           nlinarith [abs_nonneg β]

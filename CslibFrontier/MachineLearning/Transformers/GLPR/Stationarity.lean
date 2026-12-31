@@ -142,7 +142,7 @@ private theorem usaWeightedAvg_norm_le {g' : ℝ → ℝ} {M : ℝ}
     _ ≤ (Fintype.card ι : ℝ)⁻¹ * ∑ _j : ι, M := by
         gcongr with j _
         rw [norm_smul, Real.norm_eq_abs, hx j, mul_one]
-        exact hg' _ (inner_mem_Icc_of_unit (hx i) (hx j))
+        exact hg' _ (real_inner_mem_Icc_of_norm_eq_one (hx i) (hx j))
     _ = M := by
         simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
         field_simp [hNpos.ne']
@@ -203,7 +203,8 @@ private theorem usaVel_norm_sub_le_sum {g' : ℝ → ℝ} {M : ℝ}
     have hsum := norm_sum_smul_sub_sum_smul_le
       (a := fun j => g' ⟪x i, x j⟫) (b := fun j => g' ⟪y i, y j⟫) (y := y) hx
     have hbdd : ∑ j : ι, |g' ⟪y i, y j⟫| ≤ (Fintype.card ι : ℝ) * M :=
-      (Finset.sum_le_sum fun j _ => hg'_bdd _ (inner_mem_Icc_of_unit (hy i) (hy j))).trans_eq
+      (Finset.sum_le_sum fun j _ =>
+        hg'_bdd _ (real_inner_mem_Icc_of_norm_eq_one (hy i) (hy j))).trans_eq
         (by simp [Finset.sum_const, nsmul_eq_mul])
     calc (Fintype.card ι : ℝ)⁻¹ * ‖(∑ j : ι, g' ⟪x i, x j⟫ • x j) - ∑ j : ι, g' ⟪y i, y j⟫ • y j‖
         ≤ (Fintype.card ι : ℝ)⁻¹ *
@@ -240,8 +241,8 @@ theorem usaVel_norm_sub_le {g' : ℝ → ℝ} {M Lg : ℝ}
     calc ∑ j : ι, |g' ⟪x i, x j⟫ - g' ⟪y i, y j⟫|
         ≤ ∑ _j : ι, (2 * Lg * ‖x - y‖) := by
           refine Finset.sum_le_sum fun j _ => ?_
-          have hgl := hg'_lip _ (inner_mem_Icc_of_unit (hx i) (hx j)) _
-            (inner_mem_Icc_of_unit (hy i) (hy j))
+          have hgl := hg'_lip _ (real_inner_mem_Icc_of_norm_eq_one (hx i) (hx j)) _
+            (real_inner_mem_Icc_of_norm_eq_one (hy i) (hy j))
           have hin := abs_inner_sub_inner_le_of_unit (x₁ := x i) (y₂ := y j) (hx j) (hy i)
           have hi : ‖x i - y i‖ ≤ ‖x - y‖ := norm_le_pi_norm (x - y) i
           have hj : ‖x j - y j‖ ≤ ‖x - y‖ := norm_le_pi_norm (x - y) j
@@ -315,7 +316,8 @@ theorem usa_asymptotic_stationarity {g' : ℝ → ℝ} (hg'_cont : Continuous g'
           have hj : ‖x s j - x t j‖ ≤ ‖x s - x t‖ := norm_le_pi_norm (x s - x t) j
           linarith [hx_lip s t]
       exact (isCompact_Icc.uniformContinuousOn_of_continuous hg'_cont.continuousOn).comp
-        hlip.uniformContinuousOn fun t _ => inner_mem_Icc_of_unit (hunit t i) (hunit t j)
+        hlip.uniformContinuousOn fun t _ =>
+          real_inner_mem_Icc_of_norm_eq_one (hunit t i) (hunit t j)
     rw [Metric.uniformContinuousOn_iff]
     intro ε hε
     have hδ_j (j : ι) : ∃ δ > 0, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ), dist s t < δ →
@@ -426,7 +428,8 @@ theorem saVel_norm_sub_le (β : ℝ) {x y : ι → E}
       (Fintype.card ι : ℝ) * (2 * |β| * Real.exp |β| * ‖x - y‖) := by
     refine (Finset.sum_le_sum (g := fun _ => 2 * |β| * Real.exp |β| * ‖x - y‖)
       fun j _ => ?_).trans_eq (by simp [Finset.sum_const, nsmul_eq_mul])
-    have h1 := hexp_lip (inner_mem_Icc_of_unit (hx i) (hx j)) (inner_mem_Icc_of_unit (hy i) (hy j))
+    have h1 := hexp_lip (real_inner_mem_Icc_of_norm_eq_one (hx i) (hx j))
+      (real_inner_mem_Icc_of_norm_eq_one (hy i) (hy j))
     have h2 := abs_inner_sub_inner_le_of_unit (x₁ := x i) (y₂ := y j) (hx j) (hy i)
     have hi : ‖x i - y i‖ ≤ ‖x - y‖ := norm_le_pi_norm (x - y) i
     have hj : ‖x j - y j‖ ≤ ‖x - y‖ := norm_le_pi_norm (x - y) j

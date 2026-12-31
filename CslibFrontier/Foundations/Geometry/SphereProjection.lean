@@ -24,8 +24,8 @@ metric, and ODE invariance properties:
 
 * **Orthogonality and Pythagorean identities:** `inner_sphereProj_self`,
   `inner_sphereProj_eq_norm_sq`, `norm_sphereProj_sq`, `norm_sphereProj_le`.
-* **Unit-sphere inner-product and Lipschitz stability:** `inner_mem_Icc_of_unit`,
-  `abs_inner_sub_inner_le_of_unit`, `norm_sphereProj_sub_le`
+* **Unit-sphere inner-product and Lipschitz stability:** `abs_inner_sub_inner_le_of_unit`,
+  `norm_sphereProj_sub_le`
   (`‖sphereProj x w - sphereProj y v‖ ≤ 2 * ‖w - v‖ + (‖w‖ + ‖v‖) * ‖x - y‖`).
 * **Sphere invariance of ODEs:** `norm_eq_one_of_orthogonal_ode` (any curve with
   `⟪x(t), x'(t)⟫ = 0` and `‖x(0)‖ = 1` stays on the unit sphere) and
@@ -118,13 +118,6 @@ theorem norm_sphereProj_le {x : E} (hx : ‖x‖ = 1) (w : E) :
     rw [norm_sphereProj_sq hx w]
     linarith [sq_nonneg ⟪x, w⟫]
   nlinarith [norm_nonneg (sphereProj x w), norm_nonneg w]
-
-/-- For unit vectors `x, y`, their inner product lies in `[-1, 1]`. -/
-theorem inner_mem_Icc_of_unit {x y : E} (hx : ‖x‖ = 1) (hy : ‖y‖ = 1) :
-    ⟪x, y⟫ ∈ Icc (-1 : ℝ) 1 := by
-  rw [mem_Icc, ← abs_le]
-  calc |⟪x, y⟫| ≤ ‖x‖ * ‖y‖ := abs_real_inner_le_norm _ _
-    _ = 1 := by rw [hx, hy, mul_one]
 
 /-- Lipschitz estimate for inner products on the unit sphere:
 `|⟪x₁, x₂⟫ - ⟪y₁, y₂⟫| ≤ ‖x₁ - y₁‖ + ‖x₂ - y₂‖` whenever `‖x₂‖ = 1` and `‖y₁‖ = 1`. -/
