@@ -443,22 +443,7 @@ private theorem mprv_converse_gauge_le {m M' N : ℕ} (hM' : M' = m + 1)
       if ∀ i : Fin N, crosstalk false (fun _ => false) i η ≤ (1 + ε) * (N : ℝ)
       then (1 : ℝ) else 0 := by
   subst hM'
-  let eIns : ((Fin N → Bool) × (Fin m → Fin N → Bool)) ≃ (Fin (m + 1) → Fin N → Bool) :=
-    { toFun := fun p => μ'.insertNth p.1 p.2
-      invFun := fun ξ => (ξ μ', fun j => ξ (μ'.succAbove j))
-      left_inv := fun ⟨x, η⟩ => by ext <;> simp
-      right_inv := fun ξ => by
-        funext ν
-        refine Fin.succAboveCases μ' ?_ ?_ ν <;> simp }
-  rw [← Fintype.expect_equiv eIns
-    (fun p => if ∀ i : Fin N,
-        syncStep (if withDiag then hebbianCoupling (μ'.insertNth p.1 p.2)
-          else hebbianZeroDiag (μ'.insertNth p.1 p.2)) 0
-          ((μ'.insertNth p.1 p.2 : Fin (m + 1) → Fin N → Bool) μ') i =
-          (μ'.insertNth p.1 p.2 : Fin (m + 1) → Fin N → Bool) μ' i then (1 : ℝ) else 0)
-    (fun ξ => if ∀ i : Fin N,
-        syncStep (if withDiag then hebbianCoupling ξ else hebbianZeroDiag ξ) 0
-          (ξ μ') i = ξ μ' i then (1 : ℝ) else 0) (fun _ => rfl), Fintype.expect_prod_type]
+  rw [Cslib.ForMathlib.Fin.expect_univ_insertNth μ']
   refine (Finset.expect_le_expect fun x _ => ?_).trans_eq
     (Finset.expect_const Finset.univ_nonempty _)
   let eg : (Fin m → Fin N → Bool) ≃ (Fin m → Fin N → Bool) :=

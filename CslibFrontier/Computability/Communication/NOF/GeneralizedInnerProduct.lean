@@ -51,9 +51,8 @@ sees nothing.
 ## Main results
 
 * `Cslib.Communication.NOF.sum_powerset_prod_piecewise_apply`,
-  `Cslib.Communication.NOF.expect_prod_coord_eq_pow`,
   `Cslib.Communication.NOF.expect_bitVal_prod`: distributive cube-corner identity and coordinatewise
-  expectation factorization helpers shared with `NOF.BNSChung`.
+  expectation helper shared with `NOF.BNSChung`.
 * `Cslib.Communication.NOF.cubeExpectation_gip`, `Cslib.Communication.NOF.expect_signVal_gip`: the
   cube expectation of the generalized inner product is its bias `(1 - 2 / 2 ^ k) ^ n`.
 * `Cslib.Communication.NOF.discrepancy_gip_pow_le`: `disc(GIP) ^ (2 ^ k) ≤ (1 - 2 / 2 ^ k) ^ n`.
