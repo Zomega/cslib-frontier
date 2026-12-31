@@ -167,7 +167,9 @@ private theorem tilted_product_var_le (a : ι → ℝ) (lam : ℝ) :
     ring
   have hsub (ε : ι → Bool) : (∑ ν, a ν * signVal (ε ν)) - μQ = ∑ ν, d ν (ε ν) := by
     rw [← sum_sub_distrib]
-    exact sum_congr rfl fun ν _ => by dsimp [d]; ring
+    exact sum_congr rfl fun ν _ => by
+      dsimp [d]
+      ring
   have hpair (i j : ι) :
       ∑ ε : ι → Bool, w ε * (d i (ε i) * d j (ε j)) =
         if i = j then ∑ b : Bool, q i b * (d i b * d i b) else 0 := by
@@ -179,7 +181,9 @@ private theorem tilted_product_var_le (a : ι → ℝ) (lam : ℝ) :
         simp
       simp_rw [hl] at hp
       rw [ite_eq_left rfl, hp, prod_eq_single i
-        (fun ν _ hν => by simp only [hν, ↓reduceIte, mul_one]; exact hq_sum ν)
+        (fun ν _ hν => by
+          simp only [hν, ↓reduceIte, mul_one]
+          exact hq_sum ν)
         (fun hi => (hi (mem_univ i)).elim)]
       simp
     · have hp := hw_prod (fun ν b => if ν = i then d i b else if ν = j then d j b else 1)
@@ -193,12 +197,19 @@ private theorem tilted_product_var_le (a : ι → ℝ) (lam : ℝ) :
       simp_rw [hl] at hp
       rw [ite_eq_right hij, hp]
       exact prod_eq_zero (mem_univ i) (by simp only [↓reduceIte]; exact hd_mean i)
-  simp_rw [hsub, sq, sum_mul, mul_sum]
+  simp_rw [hsub]
+  have hsq (ε : ι → Bool) : (∑ ν : ι, d ν (ε ν)) ^ 2 = ∑ i : ι, ∑ j : ι, d i (ε i) * d j (ε j) := by
+    rw [sq, sum_mul]
+    exact sum_congr rfl fun _ _ => mul_sum _ _ _
+  simp_rw [hsq, mul_sum]
   rw [sum_comm]
   calc ∑ i : ι, ∑ ε : ι → Bool, ∑ j : ι, w ε * (d i (ε i) * d j (ε j))
       = ∑ i : ι, ∑ j : ι, ∑ ε : ι → Bool, w ε * (d i (ε i) * d j (ε j)) :=
         sum_congr rfl fun _ _ => sum_comm
-    _ = ∑ i : ι, ∑ b : Bool, q i b * (d i b * d i b) := by simp_rw [hpair]; simp
+    _ = ∑ i : ι, ∑ b : Bool, q i b * (d i b * d i b) := by
+        refine sum_congr rfl fun i _ => ?_
+        simp_rw [hpair]
+        simp
     _ ≤ ∑ i : ι, a i ^ 2 := sum_le_sum fun i _ => by
         have hrew (b : Bool) : q i b * (d i b * d i b) =
             a i ^ 2 * (q i b - 2 * tanh (lam * a i) * (q i b * signVal b) +
@@ -212,7 +223,6 @@ private theorem tilted_product_var_le (a : ι → ℝ) (lam : ℝ) :
             _ = _ := by rw [hs, mul_one]
         simp_rw [hrew, ← mul_sum, sum_add_distrib, sum_sub_distrib, ← mul_sum, hq_sum, hq_mean]
         nlinarith [sq_nonneg (a i), sq_nonneg (tanh (lam * a i))]
-    _ = ∑ i : ι, a i * a i := sum_congr rfl fun i _ => sq (a i)
 
 /-- **Exponential-tilting lower bound on a weighted Rademacher tail:** if the tilted mean
 `μ_Q = ∑ ν, a ν * tanh (lam * a ν)` satisfies `t + h < μ_Q` and `μ_Q + h ≤ u` with

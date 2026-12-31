@@ -86,6 +86,38 @@ theorem expect_boole_exists_le {κ 𝕜 : Type*} [Fintype κ] [Semifield 𝕜] [
   · rw [ite_eq_right h]
     exact _root_.Finset.sum_nonneg fun _ _ => by split_ifs <;> positivity
 
+/-- Complement rule for uniform indicator averages: `𝔼 [¬p] = 1 - 𝔼 [p]`. -/
+theorem expect_boole_not {𝕜 : Type*} [Field 𝕜] [CharZero 𝕜] [Nonempty α]
+    (p : α → Prop) [DecidablePred p] :
+    (𝔼 i : α, if ¬p i then (1 : 𝕜) else 0) = 1 - 𝔼 i : α, if p i then (1 : 𝕜) else 0 := by
+  have h1 : (𝔼 i : α, if ¬p i then (1 : 𝕜) else 0) + (𝔼 i : α, if p i then (1 : 𝕜) else 0) = 1 := by
+    rw [← expect_add_distrib]
+    refine (expect_congr rfl fun i _ => ?_).trans (expect_const univ_nonempty 1)
+    by_cases hp : p i <;> simp [hp]
+  exact eq_sub_of_add_eq h1
+
+/-- Uniform average of a Boolean indicator is at most `1`. -/
+theorem expect_boole_le_one {𝕜 : Type*} [Semifield 𝕜] [LinearOrder 𝕜] [IsStrictOrderedRing 𝕜]
+    (p : α → Prop) [DecidablePred p] :
+    (𝔼 i : α, if p i then (1 : 𝕜) else 0) ≤ 1 := by
+  rcases isEmpty_or_nonempty α with hE | hNE
+  · simp [univ_eq_empty]
+  · exact expect_le univ_nonempty fun i _ => by split_ifs <;> norm_num
+
+/-- A universal indicator over a finite index type equals the product of the pointwise
+indicators. -/
+theorem boole_forall_eq_prod {κ 𝕜 : Type*} [Fintype κ] [CommMonoidWithZero 𝕜]
+    (p : κ → Prop) [∀ k, Decidable (p k)] [Decidable (∀ k, p k)] :
+    (if ∀ k, p k then (1 : 𝕜) else 0) = ∏ k : κ, if p k then (1 : 𝕜) else 0 := by
+  by_cases h : ∀ k, p k
+  · rw [ite_eq_left h]
+    symm
+    exact prod_eq_one fun k _ => ite_eq_left (h k)
+  · rw [ite_eq_right h]
+    obtain ⟨k₀, hk₀⟩ := not_forall.mp h
+    symm
+    exact prod_eq_zero (mem_univ k₀) (ite_eq_right hk₀)
+
 end Cslib.ForMathlib.Fintype
 
 namespace Cslib.ForMathlib.Fin

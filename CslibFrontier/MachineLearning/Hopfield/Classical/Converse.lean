@@ -12,9 +12,10 @@ public import CslibFrontier.MachineLearning.Hopfield.Classical.Capacity
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
-import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Data.Finset.Expect.Indicator
+import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
+import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
+import CslibFrontier.Foundations.Data.Finset.ExpectPi
 import CslibFrontier.Probability.BitString.Rademacher.Tail
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
@@ -163,21 +164,12 @@ private theorem expect_row_sum_signVal_sq_dev_le {m L : ℕ} (hm : 0 < m) (hL : 
       then (1 : ℝ) else 0) ≤
       2 / (δ ^ 2 * (m : ℝ)) := by
   let d : (Fin L → Bool) → ℝ := fun x => (∑ l : Fin L, signVal (x l)) ^ 2 - (L : ℝ)
-  have hcard : (Fintype.card (Fin L → Bool) : ℝ) = (2 : ℝ) ^ L := by
-    simp
   have h2 : (𝔼 x : Fin L → Bool, (∑ l : Fin L, signVal (x l)) ^ 2) = (L : ℝ) := by
-    rw [Fintype.expect_eq_sum_div_card, hcard]
-    have hs := sum_signVal_mul_pow_two (fun _ : Fin L => (1 : ℝ))
-    simp only [mul_one, one_pow, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul] at hs
-    rw [hs, mul_div_cancel_left₀ _ (by positivity)]
-  have h4 : (𝔼 x : Fin L → Bool, (∑ l : Fin L, signVal (x l)) ^ 4) =
-      3 * (L : ℝ) ^ 2 - 2 * (L : ℝ) := by
-    rw [Fintype.expect_eq_sum_div_card, hcard]
-    have hs := sum_signVal_mul_pow_four (fun _ : Fin L => (1 : ℝ))
-    simp only [mul_one, one_pow, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul] at hs
-    rw [hs, mul_div_cancel_left₀ _ (by positivity)]
+    simpa only [one_mul, one_pow, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+      nsmul_eq_mul, mul_one] using expect_sq_sum_mul_signVal (fun _ : Fin L => (1 : ℝ))
+  have h4 : (𝔼 x : Fin L → Bool, (∑ l : Fin L, signVal (x l)) ^ 4) ≤ 3 * (L : ℝ) ^ 2 := by
+    simpa only [one_mul, one_pow, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+      nsmul_eq_mul, mul_one] using expect_sum_mul_signVal_pow_four_le (fun _ : Fin L => (1 : ℝ))
   have hd_mean : (𝔼 x : Fin L → Bool, d x) = 0 := by
     simp [d, Finset.expect_sub_distrib, h2]
   have hd_sq : (𝔼 x : Fin L → Bool, d x ^ 2) ≤ 2 * (L : ℝ) ^ 2 := by
@@ -187,8 +179,7 @@ private theorem expect_row_sum_signVal_sq_dev_le {m L : ℕ} (hm : 0 < m) (hL : 
       dsimp [d]
       ring
     simp_rw [hexp, Finset.expect_add_distrib, Finset.expect_sub_distrib,
-      ← Finset.mul_expect, Finset.expect_const Finset.univ_nonempty, h4, h2]
-    have : (0 : ℝ) ≤ L := Nat.cast_nonneg L
+      ← Finset.mul_expect, Finset.expect_const Finset.univ_nonempty, h2]
     linarith
   have hpair (i j : Fin m) :
       (𝔼 η : Fin m → Fin L → Bool, d (η i) * d (η j)) =
@@ -218,32 +209,19 @@ private theorem expect_row_sum_signVal_sq_dev_le {m L : ℕ} (hm : 0 < m) (hL : 
           ring
   have hmpos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
   have hLpos : (0 : ℝ) < L := Nat.cast_pos.mpr hL
-  have ht : 0 < (δ * ((m : ℝ) * (L : ℝ))) ^ 2 := by positivity
+  have hsum (η : Fin m → Fin L → Bool) :
+      (∑ ν : Fin m, (∑ l : Fin L, signVal (η ν l)) ^ 2) - (m : ℝ) * (L : ℝ) =
+        ∑ ν : Fin m, d (η ν) := by
+    simp [d, Finset.sum_sub_distrib]
+  simp_rw [hsum]
   rw [Fintype.expect_boole]
-  have hsub : ({η : Fin m → Fin L → Bool |
-      δ * ((m : ℝ) * (L : ℝ)) ≤
-        |(∑ ν : Fin m, (∑ l : Fin L, signVal (η ν l)) ^ 2) - (m : ℝ) * (L : ℝ)|} : Finset _) ⊆
-      ({η | (δ * ((m : ℝ) * (L : ℝ))) ^ 2 ≤ (∑ ν : Fin m, d (η ν)) ^ 2} : Finset _) := by
-    intro η hη
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hη ⊢
-    have hsum : ∑ ν : Fin m, d (η ν) =
-        (∑ ν : Fin m, (∑ l : Fin L, signVal (η ν l)) ^ 2) - (m : ℝ) * (L : ℝ) := by
-      simp [d, Finset.sum_sub_distrib]
-    rw [hsum, ← sq_abs (∑ ν : Fin m, (∑ l : Fin L, signVal (η ν l)) ^ 2 - (m : ℝ) * (L : ℝ))]
-    exact pow_le_pow_left₀ (by positivity) hη 2
-  have hmarkov := Fintype.mul_dens_filter_le_expect
-    (f := fun η : Fin m → Fin L → Bool => (∑ ν : Fin m, d (η ν)) ^ 2)
-    (fun _ => sq_nonneg _) ((δ * ((m : ℝ) * (L : ℝ))) ^ 2)
-  calc (Finset.dens _ : ℝ)
-      ≤ (Finset.dens ({η : Fin m → Fin L → Bool |
-          (δ * ((m : ℝ) * (L : ℝ))) ^ 2 ≤ (∑ ν : Fin m, d (η ν)) ^ 2} : Finset _) : ℝ) := by
-        exact_mod_cast Finset.dens_le_dens hsub
-    _ ≤ (𝔼 η : Fin m → Fin L → Bool, (∑ ν : Fin m, d (η ν)) ^ 2) /
-          (δ * ((m : ℝ) * (L : ℝ))) ^ 2 := by
-        rw [le_div_iff₀ ht, mul_comm]
-        exact hmarkov
+  calc (Finset.dens {η : Fin m → Fin L → Bool |
+          δ * ((m : ℝ) * (L : ℝ)) ≤ |∑ ν : Fin m, d (η ν)|} : ℝ)
+      ≤ (𝔼 η : Fin m → Fin L → Bool, (∑ ν : Fin m, d (η ν)) ^ 2) /
+          (δ * ((m : ℝ) * (L : ℝ))) ^ 2 :=
+        Fintype.dens_le_abs_le_expect_sq_div_sq _ (by positivity)
     _ ≤ (2 * (m : ℝ) * (L : ℝ) ^ 2) / (δ * ((m : ℝ) * (L : ℝ))) ^ 2 :=
-        div_le_div_of_nonneg_right hvar ht.le
+        div_le_div_of_nonneg_right hvar (by positivity)
     _ = 2 / (δ ^ 2 * (m : ℝ)) := by field_simp [hδ.ne', hmpos.ne', hLpos.ne']
 
 private theorem mprv_converse_split_prob_le {m K L N : ℕ} (hKL : K + L = N)
@@ -301,19 +279,8 @@ private theorem mprv_converse_split_prob_le {m K L N : ℕ} (hKL : K + L = N)
     calc (𝔼 ζ : Fin m → Fin K → Bool, if badR ζ then (1 : ℝ) else 0)
         ≤ ∑ i₀ : Fin K, 𝔼 ζ : Fin m → Fin K → Bool,
             if ε * Nr ≤ crosstalk true (fun _ => false) i₀ ζ then (1 : ℝ) else 0 := by
-          rw [← Finset.expect_sum_comm]
-          refine Finset.expect_le_expect fun ζ _ => ?_
-          by_cases h : badR ζ
-          · obtain ⟨i₀, hi₀⟩ := h
-            rw [ite_eq_left ⟨i₀, hi₀⟩]
-            calc (1 : ℝ) = if ε * Nr ≤ crosstalk true (fun _ => false) i₀ ζ then 1 else 0 := by
-                  rw [ite_eq_left hi₀]
-              _ ≤ _ := Finset.single_le_sum
-                (f := fun i₀ =>
-                  if ε * Nr ≤ crosstalk true (fun _ => false) i₀ ζ then (1 : ℝ) else 0)
-                (fun _ _ => by split_ifs <;> norm_num) (Finset.mem_univ i₀)
-          · rw [ite_eq_right h]
-            exact Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
+          convert expect_boole_exists_le (𝕜 := ℝ)
+            (fun i₀ (ζ : Fin m → Fin K → Bool) => ε * Nr ≤ crosstalk true (fun _ => false) i₀ ζ)
       _ ≤ ∑ _i₀ : Fin K,
             Real.exp (-((ε * Nr) ^ 2) / (2 * ((m : ℝ) * ((K - 1 : ℕ) : ℝ)))) :=
           Finset.sum_le_sum fun i₀ _ =>
@@ -342,18 +309,8 @@ private theorem mprv_converse_split_prob_le {m K L N : ℕ} (hKL : K + L = N)
     calc (𝔼 η : Fin m → Fin L → Bool, if badB η then (1 : ℝ) else 0)
         ≤ ∑ ν : Fin m, 𝔼 η : Fin m → Fin L → Bool,
             if B ≤ |∑ l : Fin L, signVal (η ν l)| then (1 : ℝ) else 0 := by
-          rw [← Finset.expect_sum_comm]
-          refine Finset.expect_le_expect fun η _ => ?_
-          by_cases h : badB η
-          · obtain ⟨ν₀, hν₀⟩ := h
-            rw [ite_eq_left ⟨ν₀, hν₀⟩]
-            calc (1 : ℝ) = if B ≤ |∑ l : Fin L, signVal (η ν₀ l)| then 1 else 0 := by
-                  rw [ite_eq_left hν₀]
-              _ ≤ _ := Finset.single_le_sum
-                (f := fun ν => if B ≤ |∑ l : Fin L, signVal (η ν l)| then (1 : ℝ) else 0)
-                (fun _ _ => by split_ifs <;> norm_num) (Finset.mem_univ ν₀)
-          · rw [ite_eq_right h]
-            exact Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
+          convert expect_boole_exists_le (𝕜 := ℝ)
+            (fun ν (η : Fin m → Fin L → Bool) => B ≤ |∑ l : Fin L, signVal (η ν l)|)
       _ ≤ ∑ _ν : Fin m, 2 * Real.exp (-(B ^ 2) / (2 * (L : ℝ))) :=
           Finset.sum_le_sum fun ν _ => hrow ν
       _ = _ := by simp
@@ -392,36 +349,17 @@ private theorem mprv_converse_split_prob_le {m K L N : ℕ} (hKL : K + L = N)
     let f : (Fin m → Bool) → ℝ :=
       fun s => if ∑ ν, a ν * signVal (s ν) ≤ (1 + 2 * ε) * Nr then 1 else 0
     have hf_avg : (𝔼 s : Fin m → Bool, f s) ≤ Real.exp (-q) := by
-      have hsum1 : (𝔼 s : Fin m → Bool, f s) +
-          (𝔼 s : Fin m → Bool,
-            if (1 + 2 * ε) * Nr < ∑ ν, a ν * signVal (s ν) then (1 : ℝ) else 0) = 1 := by
-        rw [← Finset.expect_add_distrib]
-        have h1 (s : Fin m → Bool) :
-            f s + (if (1 + 2 * ε) * Nr < ∑ ν, a ν * signVal (s ν) then (1 : ℝ) else 0) = 1 := by
-          dsimp [f]
-          split_ifs <;> linarith
-        exact (Finset.expect_congr rfl fun s _ => h1 s).trans
-          (Finset.expect_const Finset.univ_nonempty 1)
+      have hnot := expect_boole_not (𝕜 := ℝ)
+        (fun s : Fin m → Bool => (1 + 2 * ε) * Nr < ∑ ν, a ν * signVal (s ν))
+      simp only [not_lt] at hnot
+      change (𝔼 s : Fin m → Bool,
+        if ∑ ν, a ν * signVal (s ν) ≤ (1 + 2 * ε) * Nr then (1 : ℝ) else 0) ≤ _
       linarith [Real.add_one_le_exp (-q)]
-    have hf_nn : 0 ≤ 𝔼 s : Fin m → Bool, f s :=
-      Finset.expect_nonneg fun s _ => by dsimp [f]; split_ifs <;> norm_num
-    have hprod (ζ : Fin m → Fin K → Bool) :
-        (if ∀ i₀ : Fin K, ∑ ν, a ν * signVal (ζ ν i₀) ≤ (1 + 2 * ε) * Nr then (1 : ℝ) else 0) =
-        ∏ i₀ : Fin K, f (fun ν => ζ ν i₀) := by
-      by_cases hζ : ∀ i₀ : Fin K, ∑ ν, a ν * signVal (ζ ν i₀) ≤ (1 + 2 * ε) * Nr
-      · rw [ite_eq_left hζ]
-        symm
-        exact Finset.prod_eq_one fun i₀ _ => by dsimp [f]; rw [ite_eq_left (hζ i₀)]
-      · rw [ite_eq_right hζ]
-        push Not at hζ
-        obtain ⟨i₀, hi₀⟩ := hζ
-        symm
-        exact Finset.prod_eq_zero (Finset.mem_univ i₀)
-          (by dsimp [f]; rw [ite_eq_right (not_le.mpr hi₀)])
+    have hf_nn : 0 ≤ 𝔼 s : Fin m → Bool, f s := expect_boole_nonneg _
     change (𝔼 ζ : Fin m → Fin K → Bool,
         if ∀ i₀ : Fin K, ∑ ν, a ν * signVal (ζ ν i₀) ≤ (1 + 2 * ε) * Nr then (1 : ℝ) else 0) ≤ _
-    simp_rw [hprod]
-    rw [expect_prod_coord_eq_pow]
+    simp_rw [boole_forall_eq_prod]
+    rw [expect_prod_coord_eq_pow f, Fintype.card_fin]
     calc (𝔼 s : Fin m → Bool, f s) ^ K ≤ (Real.exp (-q)) ^ K := pow_le_pow_left₀ hf_nn hf_avg K
       _ = Real.exp (-((K : ℝ) * q)) := by
           rw [← Real.exp_natCast_mul]
