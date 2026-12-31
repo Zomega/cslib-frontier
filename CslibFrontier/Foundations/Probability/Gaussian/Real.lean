@@ -46,6 +46,12 @@ Three estimates and a density formula for the real Gaussian distribution `gaussi
 * `ProbabilityTheory.gaussianReal_zero_map_neg`: a centered Gaussian is symmetric.
 * `ProbabilityTheory.gaussianReal_eq_withDensity_div`: the density of a nondegenerate Gaussian
   with respect to the standard Gaussian.
+* `Cslib.ForMathlib.ProbabilityTheory.integral_neg_gaussianReal_zero`: reflection invariance of
+  Bochner integrals under `gaussianReal 0 v`.
+* `Cslib.ForMathlib.ProbabilityTheory.integrable_of_abs_le_poly_gaussianReal`: integrability of
+  a.e. strongly measurable functions of polynomial growth under `gaussianReal m v`.
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianReal_real_Ioo_pos`: positivity of nondegenerate
+  Gaussian mass on nonempty open intervals.
 -/
 
 public section
@@ -195,20 +201,21 @@ namespace Cslib.ForMathlib.ProbabilityTheory
 open _root_.ProbabilityTheory
 
 /-- Reflection invariance of Bochner integrals under a centered real Gaussian `gaussianReal 0 v`. -/
-theorem integral_neg_gaussianReal_zero (v : ℝ≥0) {f : ℝ → ℝ} (hf : Measurable f) :
+theorem integral_neg_gaussianReal_zero (v : ℝ≥0) (f : ℝ → ℝ) :
     ∫ z : ℝ, f (-z) ∂(gaussianReal 0 v) = ∫ z : ℝ, f z ∂(gaussianReal 0 v) := by
   conv_rhs => rw [← gaussianReal_zero_map_neg v]
-  rw [integral_map measurable_neg.aemeasurable hf.aestronglyMeasurable]
+  exact (integral_map_equiv (MeasurableEquiv.neg ℝ) f).symm
 
-/-- Every continuous function of at most polynomial growth `|f x| ≤ C * (1 + |x| ^ k)` is
-integrable under `gaussianReal m v`. -/
-theorem integrable_of_abs_le_poly_gaussianReal (m : ℝ) (v : ℝ≥0) {f : ℝ → ℝ} (hf : Continuous f)
+/-- Every a.e. strongly measurable function of at most polynomial growth
+`|f x| ≤ C * (1 + |x| ^ k)` is integrable under `gaussianReal m v`. -/
+theorem integrable_of_abs_le_poly_gaussianReal (m : ℝ) (v : ℝ≥0) {f : ℝ → ℝ}
+    (hf : AEStronglyMeasurable f (gaussianReal m v))
     {C : ℝ} {k : ℕ} (hbd : ∀ x : ℝ, |f x| ≤ C * (1 + |x| ^ k)) :
     Integrable f (gaussianReal m v) := by
   have habs : Integrable (fun x : ℝ => |x| ^ k) (gaussianReal m v) :=
     integrable_abs_pow_of_memLp (memLp_id_gaussianReal (μ := m) (v := v) k) le_rfl
   have hdom := ((integrable_const (1 : ℝ)).add habs).const_mul C
-  exact hdom.mono' hf.aestronglyMeasurable (ae_of_all _ fun x => by
+  exact hdom.mono' hf (ae_of_all _ fun x => by
     rw [Real.norm_eq_abs]
     exact hbd x)
 

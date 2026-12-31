@@ -87,7 +87,7 @@ section GaussianHinge
 private theorem integrable_posPart_sq_stdGaussian (u : ℝ) :
     Integrable (fun z : ℝ => (max (u - z) 0) ^ 2) (gaussianReal 0 1) := by
   refine integrable_of_abs_le_poly_gaussianReal 0 1
-    (((continuous_const.sub continuous_id).max continuous_const).pow 2)
+    (((continuous_const.sub continuous_id).max continuous_const).pow 2).aestronglyMeasurable
     (C := 2 * u ^ 2 + 2) (k := 2) fun z => ?_
   rw [abs_of_nonneg (sq_nonneg _), sq_abs]
   rcases le_total 0 (u - z) with h | h
@@ -121,16 +121,16 @@ theorem hingeSecondMoment_pos (u : ℝ) : 0 < hingeSecondMoment u := by
 /-- Exact reflection sum `𝔼[(u - Z)₊²] + 𝔼[(-u - Z)₊²] = u² + 1`. -/
 theorem hingeSecondMoment_add_neg (u : ℝ) :
     hingeSecondMoment u + hingeSecondMoment (-u) = u ^ 2 + 1 := by
-  have hm : Measurable (fun z : ℝ => (max (z - u) 0) ^ 2) :=
-    (((continuous_id.sub continuous_const).max continuous_const).pow 2).measurable
   have hneg : hingeSecondMoment (-u) = ∫ z : ℝ, (max (z - u) 0) ^ 2 ∂(gaussianReal 0 1) := by
-    rw [← integral_neg_gaussianReal_zero 1 hm, hingeSecondMoment]
+    rw [← integral_neg_gaussianReal_zero 1 (fun z : ℝ => (max (z - u) 0) ^ 2), hingeSecondMoment]
     congr 1
     ext z
     ring_nf
   have hi2 : Integrable (fun z : ℝ => (max (z - u) 0) ^ 2) (gaussianReal 0 1) := by
     rw [← gaussianReal_zero_map_neg 1]
-    refine (integrable_map_measure hm.aestronglyMeasurable measurable_neg.aemeasurable).mpr ?_
+    refine (integrable_map_measure
+      (by fun_prop : Continuous (fun z : ℝ => (max (z - u) 0) ^ 2)).aestronglyMeasurable
+      measurable_neg.aemeasurable).mpr ?_
     have heq : (fun z : ℝ => (max (-z - u) 0) ^ 2) = fun z => (max (-u - z) 0) ^ 2 := by
       ext z
       ring_nf
@@ -267,7 +267,8 @@ theorem integrable_fObj_integrand (β₀ γ₀ t₀ t₁ : ℝ) :
       sigmoid (β₀ + γ₀ * x) * hingeSecondMoment (t₀ + t₁ * x) +
         (1 - sigmoid (β₀ + γ₀ * x)) * hingeSecondMoment (-(t₀ + t₁ * x)))
       (gaussianReal 0 1) := by
-  refine integrable_of_abs_le_poly_gaussianReal 0 1 (continuous_fObj_integrand β₀ γ₀ t₀ t₁)
+  refine integrable_of_abs_le_poly_gaussianReal 0 1
+    (continuous_fObj_integrand β₀ γ₀ t₀ t₁).aestronglyMeasurable
     (C := 2 * t₀ ^ 2 + 2 * t₁ ^ 2 + 1) (k := 2) fun x => ?_
   rw [abs_of_nonneg (fObj_integrand_nonneg β₀ γ₀ t₀ t₁ x), sq_abs]
   have h1 := fObj_integrand_le β₀ γ₀ t₀ t₁ x
@@ -275,8 +276,9 @@ theorem integrable_fObj_integrand (β₀ γ₀ t₀ t₁ : ℝ) :
 
 private theorem integrable_affine_sq_stdGaussian (v₀ v₁ : ℝ) :
     Integrable (fun x : ℝ => (v₀ + v₁ * x) ^ 2) (gaussianReal 0 1) := by
-  refine integrable_of_abs_le_poly_gaussianReal 0 1 (by fun_prop) (C := 2 * (v₀ ^ 2 + v₁ ^ 2))
-    (k := 2) fun x => ?_
+  refine integrable_of_abs_le_poly_gaussianReal 0 1
+    (by fun_prop : Continuous (fun x : ℝ => (v₀ + v₁ * x) ^ 2)).aestronglyMeasurable
+    (C := 2 * (v₀ ^ 2 + v₁ ^ 2)) (k := 2) fun x => ?_
   rw [abs_of_nonneg (sq_nonneg _), sq_abs]
   nlinarith [sq_nonneg (v₀ - v₁ * x), sq_nonneg v₀, sq_nonneg v₁, sq_nonneg x]
 
@@ -326,8 +328,7 @@ private theorem integral_Icc_affine_sq_ge (v₀ v₁ : ℝ) :
       ∫ x in Icc (-1 : ℝ) 1, (v₀ + v₁ * x) ^ 2 ∂(gaussianReal 0 1) := by
   have hodd : ∫ x in Icc (-1 : ℝ) 1, x ∂(gaussianReal 0 1) = 0 := by
     have hsym := integral_neg_gaussianReal_zero 1
-      ((measurable_id : Measurable (fun x : ℝ => x)).indicator (s := Icc (-1 : ℝ) 1)
-        measurableSet_Icc)
+      ((Icc (-1 : ℝ) 1).indicator (id : ℝ → ℝ))
     have hneg : (fun z : ℝ => (Icc (-1 : ℝ) 1).indicator (id : ℝ → ℝ) (-z)) =
         fun z => -(Icc (-1 : ℝ) 1).indicator (id : ℝ → ℝ) z := by
       ext z
@@ -709,7 +710,7 @@ theorem hMLEMinimizer_norm_sq_le {B Γ β₀ γ₀ : ℝ} (hβ : |β₀| ≤ B) 
 theorem fObj_neg_beta (β₀ γ₀ t₀ t₁ : ℝ) :
     fObj (-β₀) γ₀ (-t₀) t₁ = fObj β₀ γ₀ t₀ t₁ := by
   unfold fObj
-  rw [← integral_neg_gaussianReal_zero 1 (continuous_fObj_integrand (-β₀) γ₀ (-t₀) t₁).measurable]
+  rw [← integral_neg_gaussianReal_zero 1]
   congr 1
   ext x
   have hs : -β₀ + γ₀ * -x = -(β₀ + γ₀ * x) := by ring
@@ -721,7 +722,7 @@ theorem fObj_neg_beta (β₀ γ₀ t₀ t₁ : ℝ) :
 theorem fObj_neg_gamma (β₀ γ₀ t₀ t₁ : ℝ) :
     fObj β₀ (-γ₀) t₀ (-t₁) = fObj β₀ γ₀ t₀ t₁ := by
   unfold fObj
-  rw [← integral_neg_gaussianReal_zero 1 (continuous_fObj_integrand β₀ (-γ₀) t₀ (-t₁)).measurable]
+  rw [← integral_neg_gaussianReal_zero 1]
   congr 1
   ext x
   simp only [neg_mul_neg]
