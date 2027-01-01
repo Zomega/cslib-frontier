@@ -32,28 +32,29 @@ claimed).
 
 Specializing `driftField` to linear activation `g = id, g' ≡ 1` yields a closed scalar ODE for the
 generalization error `genErrorOP id (m α)` whenever second-layer weights are fixed (`ηv = 0`), with
-exact exponential convergence to `linEgAsymp ηw ‖v(0)‖₂² σ` for `0 < ηw ‖v(0)‖₂² < 2` (exact for
-all `σ : ℝ`) and divergence to `+∞` for `ηw ‖v(0)‖₂² ≥ 2` and `σ ≠ 0`. We also establish the
-unnormalized (`v = 1`) vs. normalized (`v = 1 / K`) soft committee machine width-scaling laws, the
-small-learning-rate expansion, and the two-layer readout drift identity
+exact exponential convergence to `linEgAsymp ηw (v(0) ⬝ᵥ v(0)) σ` for `0 < ηw (v(0) ⬝ᵥ v(0)) < 2`
+(exact for all `σ : ℝ`) and divergence to `+∞` for `ηw (v(0) ⬝ᵥ v(0)) ≥ 2` and `σ ≠ 0`. We also
+establish the unnormalized (`v = 1`) vs. normalized (`v = 1 / K`) soft committee machine
+width-scaling laws, the small-learning-rate expansion, and the two-layer readout drift identity
 `∑_i v_i f_v(i) = -2 ηv ε_g`.
 
 ## Main definitions
 
-* `Cslib.MachineLearning.OnlineSGD.linVNormSq`: squared Euclidean norm `‖v‖₂² = ∑_i v_i²` of the
-  student readout weights.
 * `Cslib.MachineLearning.OnlineSGD.linEgAsymp`: exact asymptotic generalization error
-  `ηw ‖v‖₂² σ² / (4 - 2 ηw ‖v‖₂²)` for fixed-readout linear networks on `0 < ηw ‖v‖₂² < 2`.
+  `ηw * vSq * σ² / (4 - 2 * ηw * vSq)` for fixed-readout linear networks on `0 < ηw * vSq < 2`.
 
 ## Main results
 
-* `lin_genErrorOP_hasDerivWithinAt`, `lin_opV_eq_init`, `lin_genError_trajectory`,
-  `lin_genError_trajectory_crit`: closed scalar ODE and exact trajectories on `[0, ∞)` for `ηv = 0`.
-* `lin_genError_tendsto`, `lin_genError_tendsto_atTop`: sharp stability threshold `ηw ‖v(0)‖₂² = 2`
-  separating exponential convergence from divergence.
-* `lin_scm_eg_eq`, `lin_scm_eg_strictMono_K`, `lin_scm_eg_small_eta`, `lin_norm_scm_eg_eq`,
-  `lin_norm_scm_eg_strictAnti_K`, `lin_two_layer_v_dot_driftV`: soft committee machine width
-  scaling, small-learning-rate expansion, and two-layer readout drift identity.
+* `opV_eq_init`: for any activation `(g, g')` and `ηv = 0`, readout weights `opV (m α)` stay
+  constant along ODE trajectories on `[0, ∞)`.
+* `lin_genErrorOP_hasDerivWithinAt`, `lin_genError_trajectory`, `lin_genError_trajectory_crit`:
+  closed scalar ODE and exact trajectories on `[0, ∞)` for `ηv = 0`.
+* `lin_genError_tendsto`, `lin_genError_tendsto_atTop`: sharp stability threshold
+  `ηw * (v(0) ⬝ᵥ v(0)) = 2` separating exponential convergence from divergence.
+* `linEgAsymp_strictMono`, `lin_scm_eg_strictMono_K`, `lin_scm_eg_small_eta`,
+  `lin_norm_scm_eg_eq`, `lin_norm_scm_eg_strictAnti_K`, `lin_two_layer_v_dot_driftV`: soft
+  committee machine width scaling, small-learning-rate expansion, and two-layer readout drift
+  identity.
 
 ## References
 
@@ -75,26 +76,8 @@ open scoped BigOperators Topology
 
 section ScalarDynamics
 
-/-- Squared Euclidean norm `‖v‖₂² = ∑_i v_i²` of a readout vector `v : Fin K → ℝ`.
-Total for all `K` and `v` (returns `0` when `K = 0`). -/
-def linVNormSq {K : ℕ} (v : Fin K → ℝ) : ℝ :=
-  ∑ i : Fin K, v i ^ 2
-
-/-- Defining equation of `linVNormSq`. -/
-theorem linVNormSq_def {K : ℕ} (v : Fin K → ℝ) :
-    linVNormSq v = ∑ i : Fin K, v i ^ 2 := by rfl
-
-/-- `linVNormSq v ≥ 0` for all `v`. -/
-theorem linVNormSq_nonneg {K : ℕ} (v : Fin K → ℝ) : 0 ≤ linVNormSq v :=
-  Finset.sum_nonneg fun _ _ => sq_nonneg _
-
-/-- `linVNormSq v = 0` if and only if `v = 0`. -/
-theorem linVNormSq_eq_zero_iff {K : ℕ} (v : Fin K → ℝ) : linVNormSq v = 0 ↔ v = 0 := by
-  rw [linVNormSq_def, Finset.sum_eq_zero_iff_of_nonneg (fun _ _ => sq_nonneg _)]
-  simp only [Finset.mem_univ, true_implies, sq_eq_zero_iff, funext_iff, Pi.zero_apply]
-
 /-- Exact asymptotic generalization error `ηw * vSq * σ² / (4 - 2 * ηw * vSq)` of a linear
-two-layer network with fixed readout weights (`ηv = 0`, `vSq = ‖v‖₂²`). Intended domain:
+two-layer network with fixed readout weights (`ηv = 0`, `vSq = v ⬝ᵥ v`). Intended domain:
 `0 < ηw * vSq < 2` (for which the expression is nonnegative, and strictly positive whenever
 `σ ≠ 0`). Out of domain: at `ηw * vSq = 2`, division by `0` in `ℝ` yields `0`; for
 `ηw * vSq ≤ 0` or `ηw * vSq > 2`, the rational formula evaluates literally. -/
@@ -105,15 +88,27 @@ def linEgAsymp (ηw vSq σ : ℝ) : ℝ :=
 theorem linEgAsymp_def (ηw vSq σ : ℝ) :
     linEgAsymp ηw vSq σ = ηw * vSq * σ ^ 2 / (4 - 2 * ηw * vSq) := by rfl
 
+private lemma hasDerivWithinAt_opV_zero {K M : ℕ} {g g' : ℝ → ℝ} {p : SgdParams} (hηv : p.ηv = 0)
+    {m : ℝ → OrderParams K M} {s : Set ℝ} {t : ℝ}
+    (hd : HasDerivWithinAt m (driftField g g' p (m t)) s t) (i : Fin K) :
+    HasDerivWithinAt (fun u => opV (m u) i) 0 s t := by
+  have h : HasDerivWithinAt (fun u => opV (m u) i)
+      (opV (driftField g g' p (m t)) i) s t := by
+    simpa only [opV_apply] using
+      hasDerivWithinAt_pi.mp hd (Sum.inr (Sum.inr (Sum.inr (Sum.inr i))))
+  rwa [opV_driftField, driftV_of_etaV_zero g hηv, Pi.zero_apply] at h
+
 private lemma lin_genError_drift_algebra {K M : ℕ} (p : SgdParams) {m : OrderParams K M}
     (hm : IsValidOP m) :
     (1 / 2 : ℝ) * (∑ i : Fin K, ∑ k : Fin K,
         opV m i * opV m k * driftQ id (fun _ => 1) p m i k) -
       (∑ i : Fin K, ∑ n : Fin M,
         opV m i * opVStar m n * driftR id (fun _ => 1) p m i n) =
-    -p.ηw * linVNormSq (opV m) * (2 - p.ηw * linVNormSq (opV m)) * genErrorOP id m +
-      (1 / 2 : ℝ) * p.ηw ^ 2 * linVNormSq (opV m) ^ 2 * p.σ ^ 2 := by
-  set vSq : ℝ := linVNormSq (opV m)
+    -p.ηw * (opV m ⬝ᵥ opV m) * (2 - p.ηw * (opV m ⬝ᵥ opV m)) * genErrorOP id m +
+      (1 / 2 : ℝ) * p.ηw ^ 2 * (opV m ⬝ᵥ opV m) ^ 2 * p.σ ^ 2 := by
+  set vSq : ℝ := opV m ⬝ᵥ opV m
+  have hv2 : ∑ i : Fin K, opV m i ^ 2 = vSq := by
+    simp only [vSq, dotProduct, sq]
   set vQv : ℝ := ∑ i : Fin K, ∑ k : Fin K, opV m i * opV m k * opQ m i k
   set vRv : ℝ := ∑ i : Fin K, ∑ n : Fin M, opV m i * opVStar m n * opR m i n
   set vTv : ℝ := ∑ n : Fin M, ∑ l : Fin M, opVStar m n * opVStar m l * opT m n l
@@ -138,8 +133,7 @@ private lemma lin_genError_drift_algebra {K M : ℕ} (p : SgdParams) {m : OrderP
       ring
     simp_rw [h1, ← Finset.mul_sum, Finset.sum_sub_distrib, ← Finset.sum_mul]
     rw [show ∑ n : Fin M, ∑ j : Fin K, opV m j * opVStar m n * opR m j n = vRv from
-      Finset.sum_comm, ← Finset.mul_sum]
-    rfl
+      Finset.sum_comm, ← Finset.mul_sum, hv2]
   have hQ_sum : ∑ i : Fin K, ∑ k : Fin K,
       opV m i * opV m k * driftQ id (fun _ => 1) p m i k =
       2 * p.ηw * vSq * (vRv - vQv) +
@@ -159,7 +153,6 @@ private lemma lin_genError_drift_algebra {K M : ℕ} (p : SgdParams) {m : OrderP
       simp only [a]
       ring
     simp_rw [hterm, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.sum_mul]
-    have hv2 : ∑ i : Fin K, opV m i ^ 2 = vSq := by rfl
     rw [ha_sum, hv2]
     ring
   rw [hQ_sum, hR_sum, genErrorOP_id hm]
@@ -171,17 +164,12 @@ theorem lin_genErrorOP_hasDerivWithinAt {K M : ℕ} {p : SgdParams} (hηv : p.η
     {m : ℝ → OrderParams K M} {s : Set ℝ} {t : ℝ} (ht : t ∈ s)
     (hval : ∀ u ∈ s, IsValidOP (m u))
     (hd : HasDerivWithinAt m (driftField id (fun _ => 1) p (m t)) s t) :
-    let vSq := linVNormSq (opV (m t))
+    let vSq := opV (m t) ⬝ᵥ opV (m t)
     HasDerivWithinAt (fun u => genErrorOP id (m u))
       (-p.ηw * vSq * (2 - p.ηw * vSq) * genErrorOP id (m t) +
         (1 / 2 : ℝ) * p.ηw ^ 2 * vSq ^ 2 * p.σ ^ 2) s t := by
   intro vSq
-  have hv (i : Fin K) : HasDerivWithinAt (fun u => opV (m u) i) 0 s t := by
-    have h : HasDerivWithinAt (fun u => opV (m u) i)
-        (opV (driftField id (fun _ => 1) p (m t)) i) s t := by
-      simpa only [opV_apply] using
-        hasDerivWithinAt_pi.mp hd (Sum.inr (Sum.inr (Sum.inr (Sum.inr i))))
-    rwa [opV_driftField, driftV_of_etaV_zero id hηv, Pi.zero_apply] at h
+  have hv := hasDerivWithinAt_opV_zero hηv hd
   have hvS (n : Fin M) : HasDerivWithinAt (fun u => opVStar (m u) n) 0 s t := by
     have h : HasDerivWithinAt (fun u => opVStar (m u) n)
         (opVStar (driftField id (fun _ => 1) p (m t)) n) s t := by
@@ -234,27 +222,24 @@ private lemma eq_of_hasDerivWithinAt_zero_Ici {f : ℝ → ℝ}
   simp only [zero_mul, norm_le_zero_iff, sub_eq_zero] at h
   exact h
 
-/-- When `p.ηv = 0`, `opV (m α)` is constant along any linear ODE trajectory on `[0, ∞)`. -/
-theorem lin_opV_eq_init {K M : ℕ} {p : SgdParams} (hηv : p.ηv = 0)
+/-- When `p.ηv = 0`, `opV (m α)` is constant along any ODE trajectory on `[0, ∞)`, for arbitrary
+activations `g, g' : ℝ → ℝ`. -/
+theorem opV_eq_init {K M : ℕ} {g g' : ℝ → ℝ} {p : SgdParams} (hηv : p.ηv = 0)
     {m : ℝ → OrderParams K M}
-    (hd : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt m (driftField id (fun _ => 1) p (m t)) (Ici 0) t)
+    (hd : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt m (driftField g g' p (m t)) (Ici 0) t)
     {α : ℝ} (hα : 0 ≤ α) :
     opV (m α) = opV (m 0) := by
   ext i
-  refine eq_of_hasDerivWithinAt_zero_Ici (f := fun t => opV (m t) i) (fun t ht => ?_) hα
-  have h : HasDerivWithinAt (fun u => opV (m u) i)
-      (opV (driftField id (fun _ => 1) p (m t)) i) (Ici 0) t := by
-    simpa only [opV_apply] using
-      hasDerivWithinAt_pi.mp (hd t ht) (Sum.inr (Sum.inr (Sum.inr (Sum.inr i))))
-  rwa [opV_driftField, driftV_of_etaV_zero id hηv, Pi.zero_apply] at h
+  exact eq_of_hasDerivWithinAt_zero_Ici (f := fun t => opV (m t) i)
+    (fun t ht => hasDerivWithinAt_opV_zero hηv (hd t ht) i) hα
 
 /-- Exact closed-form generalization-error trajectory for a linear network with fixed second-layer
-weights (`p.ηv = 0`) whenever `ηw * ‖v(0)‖₂² ≠ 2` (valid for all `σ : ℝ` and `α ≥ 0`). -/
+weights (`p.ηv = 0`) whenever `ηw * (v(0) ⬝ᵥ v(0)) ≠ 2` (valid for all `σ : ℝ` and `α ≥ 0`). -/
 theorem lin_genError_trajectory {K M : ℕ} {p : SgdParams} (hηv : p.ηv = 0)
     {m : ℝ → OrderParams K M} (hval : ∀ t ∈ Ici (0 : ℝ), IsValidOP (m t))
     (hd : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt m (driftField id (fun _ => 1) p (m t)) (Ici 0) t)
-    (hne : p.ηw * linVNormSq (opV (m 0)) ≠ 2) {α : ℝ} (hα : 0 ≤ α) :
-    let vSq := linVNormSq (opV (m 0))
+    (hne : p.ηw * (opV (m 0) ⬝ᵥ opV (m 0)) ≠ 2) {α : ℝ} (hα : 0 ≤ α) :
+    let vSq := opV (m 0) ⬝ᵥ opV (m 0)
     let a := p.ηw * vSq * (2 - p.ηw * vSq)
     genErrorOP id (m α) = linEgAsymp p.ηw vSq p.σ +
       Real.exp (-a * α) * (genErrorOP id (m 0) - linEgAsymp p.ηw vSq p.σ) := by
@@ -268,7 +253,7 @@ theorem lin_genError_trajectory {K M : ℕ} {p : SgdParams} (hηv : p.ηv = 0)
   let φ : ℝ → ℝ := fun t => Real.exp (a * t) * (genErrorOP id (m t) - eStar)
   have hφd : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt φ 0 (Ici 0) t := fun t ht => by
     have he := lin_genErrorOP_hasDerivWithinAt hηv ht hval (hd t ht)
-    rw [lin_opV_eq_init hηv hd ht] at he
+    rw [opV_eq_init hηv hd ht] at he
     have hexp : HasDerivWithinAt (fun u : ℝ => Real.exp (a * u)) (Real.exp (a * t) * a)
         (Ici 0) t := by
       have h := ((hasDerivAt_id t).const_mul a).exp.hasDerivWithinAt (s := Ici 0)
@@ -288,41 +273,41 @@ theorem lin_genError_trajectory {K M : ℕ} {p : SgdParams} (hηv : p.ηv = 0)
     one_mul] at hmul
   linarith only [hmul]
 
-/-- Exact linear-growth trajectory at the critical threshold `ηw * ‖v(0)‖₂² = 2`. -/
+/-- Exact linear-growth trajectory at the critical threshold `ηw * (v(0) ⬝ᵥ v(0)) = 2`. -/
 theorem lin_genError_trajectory_crit {K M : ℕ} {p : SgdParams} (hηv : p.ηv = 0)
     {m : ℝ → OrderParams K M} (hval : ∀ t ∈ Ici (0 : ℝ), IsValidOP (m t))
     (hd : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt m (driftField id (fun _ => 1) p (m t)) (Ici 0) t)
-    (hcrit : p.ηw * linVNormSq (opV (m 0)) = 2) {α : ℝ} (hα : 0 ≤ α) :
+    (hcrit : p.ηw * (opV (m 0) ⬝ᵥ opV (m 0)) = 2) {α : ℝ} (hα : 0 ≤ α) :
     genErrorOP id (m α) = genErrorOP id (m 0) + 2 * p.σ ^ 2 * α := by
   let φ : ℝ → ℝ := fun t => genErrorOP id (m t) - (2 * p.σ ^ 2) * t
   have hφd : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt φ 0 (Ici 0) t := fun t ht => by
     have he := lin_genErrorOP_hasDerivWithinAt hηv ht hval (hd t ht)
-    rw [lin_opV_eq_init hηv hd ht] at he
+    rw [opV_eq_init hηv hd ht] at he
     have hl : HasDerivWithinAt (fun u : ℝ => (2 * p.σ ^ 2) * u) (2 * p.σ ^ 2) (Ici 0) t := by
       have h := ((hasDerivAt_id t).const_mul (2 * p.σ ^ 2)).hasDerivWithinAt (s := Ici 0)
       simp only [id_eq, mul_one] at h
       exact h
     refine (he.sub hl).congr_deriv ?_
-    have hsq : p.ηw ^ 2 * linVNormSq (opV (m 0)) ^ 2 = 4 := by
+    have hsq : p.ηw ^ 2 * (opV (m 0) ⬝ᵥ opV (m 0)) ^ 2 = 4 := by
       rw [← mul_pow, hcrit]
       norm_num
-    rw [show -p.ηw * linVNormSq (opV (m 0)) = -(p.ηw * linVNormSq (opV (m 0))) by ring,
-      hcrit, show (1 / 2 : ℝ) * p.ηw ^ 2 * linVNormSq (opV (m 0)) ^ 2 * p.σ ^ 2 =
-        (1 / 2 : ℝ) * (p.ηw ^ 2 * linVNormSq (opV (m 0)) ^ 2) * p.σ ^ 2 by ring, hsq]
+    rw [show -p.ηw * (opV (m 0) ⬝ᵥ opV (m 0)) = -(p.ηw * (opV (m 0) ⬝ᵥ opV (m 0))) by ring,
+      hcrit, show (1 / 2 : ℝ) * p.ηw ^ 2 * (opV (m 0) ⬝ᵥ opV (m 0)) ^ 2 * p.σ ^ 2 =
+        (1 / 2 : ℝ) * (p.ηw ^ 2 * (opV (m 0) ⬝ᵥ opV (m 0)) ^ 2) * p.σ ^ 2 by ring, hsq]
     ring
   have hc := eq_of_hasDerivWithinAt_zero_Ici hφd hα
   simp only [φ, mul_zero, sub_zero] at hc
   linarith only [hc]
 
-/-- Exact exponential convergence of linear-network generalization error on `0 < ηw * ‖v(0)‖₂² < 2`
-(valid for all `σ : ℝ`). -/
+/-- Exact exponential convergence of linear-network generalization error on
+`0 < ηw * (v(0) ⬝ᵥ v(0)) < 2` (valid for all `σ : ℝ`). -/
 theorem lin_genError_tendsto {K M : ℕ} {p : SgdParams} (hηv : p.ηv = 0)
     {m : ℝ → OrderParams K M} (hval : ∀ t ∈ Ici (0 : ℝ), IsValidOP (m t))
     (hd : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt m (driftField id (fun _ => 1) p (m t)) (Ici 0) t)
-    (hpos : 0 < p.ηw * linVNormSq (opV (m 0))) (hlt : p.ηw * linVNormSq (opV (m 0)) < 2) :
+    (hpos : 0 < p.ηw * (opV (m 0) ⬝ᵥ opV (m 0))) (hlt : p.ηw * (opV (m 0) ⬝ᵥ opV (m 0)) < 2) :
     Tendsto (fun α => genErrorOP id (m α)) atTop
-      (𝓝 (linEgAsymp p.ηw (linVNormSq (opV (m 0))) p.σ)) := by
-  set vSq := linVNormSq (opV (m 0))
+      (𝓝 (linEgAsymp p.ηw (opV (m 0) ⬝ᵥ opV (m 0)) p.σ)) := by
+  set vSq := opV (m 0) ⬝ᵥ opV (m 0)
   set a := p.ηw * vSq * (2 - p.ηw * vSq)
   have ha : 0 < a := mul_pos hpos (by linarith only [hlt])
   have hexp : Tendsto (fun α : ℝ => Real.exp (-a * α)) atTop (𝓝 0) :=
@@ -337,11 +322,11 @@ theorem lin_genError_tendsto {K M : ℕ} {p : SgdParams} (hηv : p.ηv = 0)
   exact (lin_genError_trajectory hηv hval hd hlt.ne hα).symm
 
 /-- Divergence of linear-network generalization error to `+∞` at and above the stability threshold
-`ηw * ‖v(0)‖₂² ≥ 2` whenever `σ ≠ 0`. -/
+`ηw * (v(0) ⬝ᵥ v(0)) ≥ 2` whenever `σ ≠ 0`. -/
 theorem lin_genError_tendsto_atTop {K M : ℕ} {p : SgdParams} (hηv : p.ηv = 0)
     {m : ℝ → OrderParams K M} (hval : ∀ t ∈ Ici (0 : ℝ), IsValidOP (m t))
     (hd : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt m (driftField id (fun _ => 1) p (m t)) (Ici 0) t)
-    (hge : 2 ≤ p.ηw * linVNormSq (opV (m 0))) (hσ : p.σ ≠ 0) :
+    (hge : 2 ≤ p.ηw * (opV (m 0) ⬝ᵥ opV (m 0))) (hσ : p.σ ≠ 0) :
     Tendsto (fun α => genErrorOP id (m α)) atTop atTop := by
   have hσ2 : 0 < p.σ ^ 2 := sq_pos_of_ne_zero hσ
   rcases eq_or_lt_of_le hge with hcrit | hgt
@@ -350,7 +335,7 @@ theorem lin_genError_tendsto_atTop {K M : ℕ} {p : SgdParams} (hηv : p.ηv = 0
     refine hlim.congr' ?_
     filter_upwards [eventually_ge_atTop (0 : ℝ)] with α hα
     exact (lin_genError_trajectory_crit hηv hval hd hcrit.symm hα).symm
-  · set vSq := linVNormSq (opV (m 0))
+  · set vSq := opV (m 0) ⬝ᵥ opV (m 0)
     set a := p.ηw * vSq * (2 - p.ηw * vSq)
     have hna : 0 < -a := by
       have : a < 0 := mul_neg_of_pos_of_neg (by linarith only [hgt]) (by linarith only [hgt])
@@ -375,33 +360,29 @@ end ScalarDynamics
 
 section WidthScalingAndTwoLayer
 
-/-- Unnormalized linear soft committee machine (`v = 1`, `K = M + L`) asymptotic error formula:
-`linEgAsymp η ‖1‖₂² σ = η * σ² * (L + M) / (4 - 2 * η * (L + M))`. -/
-theorem lin_scm_eg_eq (M L : ℕ) (η σ : ℝ) :
-    linEgAsymp η (linVNormSq (fun _ : Fin (M + L) => (1 : ℝ))) σ =
-      η * σ ^ 2 * ((L : ℝ) + (M : ℝ)) / (4 - 2 * η * ((L : ℝ) + (M : ℝ))) := by
-  simp only [linEgAsymp_def, linVNormSq_def, one_pow, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fin, nsmul_eq_mul, mul_one, Nat.cast_add]
-  ring
+/-- Strict monotonicity of `linEgAsymp η · σ` in `vSq` on the stability region `η * v₂ < 2`
+when `η > 0` and `σ ≠ 0`. -/
+theorem linEgAsymp_strictMono {η σ v₁ v₂ : ℝ} (hη : 0 < η) (hσ : σ ≠ 0)
+    (hv : v₁ < v₂) (hlt : η * v₂ < 2) :
+    linEgAsymp η v₁ σ < linEgAsymp η v₂ σ := by
+  have hd2 : 0 < 4 - 2 * η * v₂ := by linarith only [hlt]
+  have hd1 : 0 < 4 - 2 * η * v₁ := by
+    have := mul_lt_mul_of_pos_left hv hη
+    linarith only [hlt, this]
+  simp only [linEgAsymp_def]
+  rw [div_lt_div_iff₀ hd1 hd2]
+  have hdiff : η * v₂ * σ ^ 2 * (4 - 2 * η * v₁) - η * v₁ * σ ^ 2 * (4 - 2 * η * v₂) =
+      4 * η * σ ^ 2 * (v₂ - v₁) := by ring
+  have hpos : 0 < 4 * η * σ ^ 2 * (v₂ - v₁) :=
+    mul_pos (mul_pos (by linarith only [hη]) (sq_pos_of_ne_zero hσ)) (by linarith only [hv])
+  linarith only [hdiff, hpos]
 
 /-- For an unnormalized linear soft committee machine (`v = 1`), `linEgAsymp η K σ` is strictly
 increasing in the student width `K` on the stability region `η * K < 2` when `η > 0` and `σ ≠ 0`. -/
 theorem lin_scm_eg_strictMono_K {η σ : ℝ} (hη : 0 < η) (hσ : σ ≠ 0)
     {K₁ K₂ : ℕ} (hK : K₁ < K₂) (hlt : η * (K₂ : ℝ) < 2) :
-    linEgAsymp η (K₁ : ℝ) σ < linEgAsymp η (K₂ : ℝ) σ := by
-  have hKr : (K₁ : ℝ) < (K₂ : ℝ) := Nat.cast_lt.mpr hK
-  have hd2 : 0 < 4 - 2 * η * (K₂ : ℝ) := by linarith only [hlt]
-  have hd1 : 0 < 4 - 2 * η * (K₁ : ℝ) := by
-    have := mul_lt_mul_of_pos_left hKr hη
-    linarith only [hlt, this]
-  simp only [linEgAsymp_def]
-  rw [div_lt_div_iff₀ hd1 hd2]
-  have hdiff : η * (K₂ : ℝ) * σ ^ 2 * (4 - 2 * η * (K₁ : ℝ)) -
-      η * (K₁ : ℝ) * σ ^ 2 * (4 - 2 * η * (K₂ : ℝ)) =
-      4 * η * σ ^ 2 * ((K₂ : ℝ) - (K₁ : ℝ)) := by ring
-  have hpos : 0 < 4 * η * σ ^ 2 * ((K₂ : ℝ) - (K₁ : ℝ)) :=
-    mul_pos (mul_pos (by linarith only [hη]) (sq_pos_of_ne_zero hσ)) (by linarith only [hKr])
-  linarith only [hdiff, hpos]
+    linEgAsymp η (K₁ : ℝ) σ < linEgAsymp η (K₂ : ℝ) σ :=
+  linEgAsymp_strictMono hη hσ (Nat.cast_lt.mpr hK) hlt
 
 /-- Small-learning-rate expansion of `linEgAsymp`: exact remainder identity and explicit `O(η²)`
 bound whenever `η * K ≤ 1`. -/
@@ -422,15 +403,16 @@ theorem lin_scm_eg_small_eta (η K σ : ℝ) (h1 : η * K ≤ 1) :
   have hge : (4 : ℝ) ≤ 4 * (2 - η * K) := by linarith only [h1]
   exact (div_le_div_of_nonneg_left (by positivity) (by norm_num) hge).trans_eq (by ring)
 
-/-- Normalized linear soft committee machine (`v_k = 1 / K`, `K ≥ 1`): `‖v‖₂² = 1 / K` and
-`linEgAsymp η (1 / K) σ = η * σ² / (4 * K - 2 * η)`. -/
+/-- Normalized linear soft committee machine (`v_k = 1 / K`, `K ≥ 1`): `v ⬝ᵥ v = 1 / K` and
+`linEgAsymp η (v ⬝ᵥ v) σ = η * σ² / (4 * K - 2 * η)`. -/
 theorem lin_norm_scm_eg_eq {K : ℕ} (hK : 1 ≤ K) (η σ : ℝ) :
-    linVNormSq (fun _ : Fin K => 1 / (K : ℝ)) = 1 / (K : ℝ) ∧
-      linEgAsymp η (linVNormSq (fun _ : Fin K => 1 / (K : ℝ))) σ =
-        η * σ ^ 2 / (4 * (K : ℝ) - 2 * η) := by
+    let v : Fin K → ℝ := fun _ => 1 / (K : ℝ)
+    v ⬝ᵥ v = 1 / (K : ℝ) ∧
+      linEgAsymp η (v ⬝ᵥ v) σ = η * σ ^ 2 / (4 * (K : ℝ) - 2 * η) := by
+  intro v
   have hKp : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.mpr hK
-  have hv : linVNormSq (fun _ : Fin K => 1 / (K : ℝ)) = 1 / (K : ℝ) := by
-    simp only [linVNormSq_def, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  have hv : v ⬝ᵥ v = 1 / (K : ℝ) := by
+    simp only [v, dotProduct, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
     field_simp [hKp.ne']
   refine ⟨hv, ?_⟩
   rw [hv, linEgAsymp_def]
@@ -450,12 +432,10 @@ decreases with `K` on `η < 2 * K₁` when `K₁ ≥ 1`, `η > 0`, and `σ ≠ 0
 theorem lin_norm_scm_eg_strictAnti_K {η σ : ℝ} (hη : 0 < η) (hσ : σ ≠ 0)
     {K₁ K₂ : ℕ} (hK₁ : 1 ≤ K₁) (hK : K₁ < K₂) (hlt : η < 2 * (K₁ : ℝ)) :
     linEgAsymp η (1 / (K₂ : ℝ)) σ < linEgAsymp η (1 / (K₁ : ℝ)) σ := by
-  have h1 := (lin_norm_scm_eg_eq hK₁ η σ).1
-  have h2 := (lin_norm_scm_eg_eq (hK₁.trans hK.le) η σ).1
-  rw [← h1, ← h2, (lin_norm_scm_eg_eq hK₁ η σ).2, (lin_norm_scm_eg_eq (hK₁.trans hK.le) η σ).2]
-  have hKr : (K₁ : ℝ) < (K₂ : ℝ) := Nat.cast_lt.mpr hK
-  exact div_lt_div_of_pos_left (mul_pos hη (sq_pos_of_ne_zero hσ))
-    (by linarith only [hlt]) (by linarith only [hKr])
+  have hK₁p : (0 : ℝ) < (K₁ : ℝ) := Nat.cast_pos.mpr hK₁
+  refine linEgAsymp_strictMono hη hσ (one_div_lt_one_div_of_lt hK₁p (Nat.cast_lt.mpr hK)) ?_
+  rw [mul_one_div, div_lt_iff₀ hK₁p]
+  exact hlt
 
 /-- Two-layer linear readout drift identity: at any valid `m` with `driftR = 0`, `ηw ≠ 0`, and
 `opV m ≠ 0`, `∑_i v_i f_v(i) = -2 * ηv * genErrorOP id m`. -/
@@ -551,13 +531,13 @@ private example :
     · simp only [← opV_apply, m, opV_mk, opV_driftField,
         driftV_of_etaV_zero id (p := ⟨1, 0, 0⟩) rfl, Pi.zero_apply]
       exact hasDerivWithinAt_const t (Ici 0) _
-  have hv0 : linVNormSq (opV (m 0)) = 1 := by
-    simp only [m, opV_mk, linVNormSq_def, Fin.sum_univ_one]
+  have hv0 : opV (m 0) ⬝ᵥ opV (m 0) = 1 := by
+    simp only [m, opV_mk, dotProduct, Fin.sum_univ_one]
     norm_num
-  have hpos : 0 < (1 : ℝ) * linVNormSq (opV (m 0)) := by
+  have hpos : 0 < (1 : ℝ) * (opV (m 0) ⬝ᵥ opV (m 0)) := by
     rw [hv0]
     norm_num
-  have hlt : (1 : ℝ) * linVNormSq (opV (m 0)) < 2 := by
+  have hlt : (1 : ℝ) * (opV (m 0) ⬝ᵥ opV (m 0)) < 2 := by
     rw [hv0]
     norm_num
   have hlim := lin_genError_tendsto rfl (fun t _ => hval t) hd hpos hlt
