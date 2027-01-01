@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Probability.Gaussian.Wishart
 public import CslibFrontier.MachineLearning.OnlineSGD.Model
-import Mathlib.Probability.Distributions.Gaussian.Fernique
 import Mathlib.Tactic.Ring
 
 /-!
@@ -44,8 +43,8 @@ exact closed-form linear-network formulas (`genErrorOP_id`, `driftR_id`, `driftQ
   generalization-error closure.
 * `driftQ_symm`, `driftV_of_etaV_zero`, `driftField_eq_zero_of_fieldErr_ae_zero`: structural
   properties of the ODE drift.
-* `integral_mul_gaussianVec`, `genErrorOP_id`, `driftR_id`, `driftQ_id`, `driftV_id`: coordinate
-  covariances of `gaussianVec` and exact linear-network closure formulas.
+* `genErrorOP_id`, `driftR_id`, `driftQ_id`, `driftV_id`: exact linear-network closure formulas
+  via `Cslib.ForMathlib.ProbabilityTheory.integral_mul_gaussianVec`.
 
 ## References
 
@@ -328,35 +327,9 @@ theorem driftField_eq_zero_of_fieldErr_ae_zero {K M : ℕ} (g g' : ℝ → ℝ) 
 
 end DriftVectorField
 
-/-! ## 3. Coordinate Covariances and Exact Linear Specialization -/
+/-! ## 3. Exact Linear Specialization -/
 
 section LinearSpecialization
-
-private lemma memLp_eval_multivariateGaussian {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (S : Matrix ι ι ℝ) (a : ι) :
-    MemLp (fun x : EuclideanSpace ℝ ι => x a) 2 (multivariateGaussian 0 S) :=
-  IsGaussian.memLp_dual (multivariateGaussian 0 S) (EuclideanSpace.proj a) 2 (by simp)
-
-private lemma integrable_mul_gaussianVec {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (S : Matrix ι ι ℝ) (a b : ι) :
-    Integrable (fun z : ι → ℝ => z a * z b) (gaussianVec S) := by
-  rw [gaussianVec, integrable_map_measure (by fun_prop) (by fun_prop)]
-  exact (memLp_eval_multivariateGaussian S a).integrable_mul
-    (memLp_eval_multivariateGaussian S b)
-
-/-- Pairwise coordinate covariance under `gaussianVec S`: `𝔼[z_a z_b] = S_{ab}` for PSD `S`. -/
-theorem integral_mul_gaussianVec {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {S : Matrix ι ι ℝ} (hS : S.PosSemidef) (a b : ι) :
-    ∫ z : ι → ℝ, z a * z b ∂gaussianVec S = S a b := by
-  rw [gaussianVec, integral_map (by fun_prop) (by fun_prop)]
-  have hcov := covariance_eval_multivariateGaussian (μ := 0) hS a b
-  rw [covariance_eq_sub (memLp_eval_multivariateGaussian S a)
-    (memLp_eval_multivariateGaussian S b)] at hcov
-  have h0 (i : ι) : ∫ x : EuclideanSpace ℝ ι, x i ∂multivariateGaussian 0 S = 0 := by
-    have h := (EuclideanSpace.proj (𝕜 := ℝ) i).integral_comp_id_comm
-      (IsGaussian.integrable_id (μ := multivariateGaussian 0 S))
-    simpa [EuclideanSpace.coe_proj] using h
-  simpa [h0 a, h0 b] using hcov
 
 private lemma integral_fieldErr_id_mul_eval {K M : ℕ} {m : OrderParams K M} (hm : IsValidOP m)
     (b : Fin K ⊕ Fin M) :
