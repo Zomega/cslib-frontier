@@ -34,7 +34,6 @@ correlation along spherical flows) without requiring differentiability of `f` it
 
 * `Cslib.ForMathlib.le_of_barrier_deriv_nonneg`: pairwise bound `f t₀ ≤ f T` on `[t₀, T]`.
 * `Cslib.ForMathlib.monotoneOn_Ici_of_barrier_deriv_nonneg`: monotonicity of `f` on `[0, ∞)`.
-* `Cslib.ForMathlib.continuous_finset_inf'`: continuity of a finite pointwise minimum `s.inf'`.
 * `Cslib.ForMathlib.fin_inf'_le_of_deriv_nonneg`: monotonicity of `min_i f_i(t)` on `[a, b]`
   whenever every minimizer `i` has `f'_i(s) ≥ 0`.
 -/
