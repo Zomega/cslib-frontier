@@ -16,6 +16,7 @@ public import Mathlib.Data.Nat.Factorial.DoubleFactorial
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.Finset.CardAddOne
 import CslibFrontier.Foundations.Data.Finset.FiberParity
+import CslibFrontier.Foundations.Data.Nat.DoubleFactorial
 -- Direct import for `finSigmaFinEquiv` and `Fin.prod_univ_zero` (covered transitively by `PiL2`).
 import Mathlib.Algebra.BigOperators.Fin -- shake: keep
 import Mathlib.Data.Nat.Choose.Multinomial
@@ -169,14 +170,6 @@ private noncomputable def multW {m d : ℕ} (f : Fin m → Fin d) : ℝ :=
   then ∏ i, ((Nat.doubleFactorial (2 * (coordMult f i / 2) - 1) : ℕ) : ℝ)
   else 0
 
-private theorem factorial_two_mul_eq :
-    ∀ n : ℕ, (2 * n)! = 2 ^ n * n ! * Nat.doubleFactorial (2 * n - 1)
-  | 0 => rfl
-  | k + 1 => by
-    rw [show 2 * (k + 1) = (2 * k + 1) + 1 by omega, Nat.factorial_eq_mul_doubleFactorial,
-      show 2 * k + 1 + 1 = 2 * (k + 1) by omega, Nat.doubleFactorial_two_mul,
-      show 2 * (k + 1) - 1 = 2 * k + 1 by omega]
-
 private theorem doubleFactorial_mul_multinomial {d k : ℕ} {a : Fin d → ℕ}
     (ha : ∑ i : Fin d, a i = k) :
     Nat.doubleFactorial (2 * k - 1) * Nat.multinomial Finset.univ a =
@@ -187,12 +180,14 @@ private theorem doubleFactorial_mul_multinomial {d k : ℕ} {a : Fin d → ℕ}
   refine Nat.eq_of_mul_eq_mul_left hP_pos ?_
   have hprod_fact : (∏ i : Fin d, (2 * a i)!) =
       (2 ^ k * ∏ i : Fin d, (a i)!) * ∏ i : Fin d, Nat.doubleFactorial (2 * a i - 1) := by
-    simp_rw [factorial_two_mul_eq, Finset.prod_mul_distrib, Finset.prod_pow_eq_pow_sum, ha]
+    simp_rw [Cslib.ForMathlib.factorial_two_mul_eq, Finset.prod_mul_distrib,
+      Finset.prod_pow_eq_pow_sum, ha]
   calc (2 ^ k * ∏ i : Fin d, (a i)!) *
         (Nat.doubleFactorial (2 * k - 1) * Nat.multinomial Finset.univ a)
       = 2 ^ k * ((∏ i : Fin d, (a i)!) * Nat.multinomial Finset.univ a) *
           Nat.doubleFactorial (2 * k - 1) := by ring
-    _ = (2 * k)! := by rw [Nat.multinomial_spec, ha, ← factorial_two_mul_eq]
+    _ = (2 * k)! := by
+          rw [Nat.multinomial_spec, ha, ← Cslib.ForMathlib.factorial_two_mul_eq]
     _ = (∏ i : Fin d, (2 * a i)!) * Nat.multinomial Finset.univ (fun i => 2 * a i) := by
           rw [Nat.multinomial_spec, ← Finset.mul_sum, ha]
     _ = (2 ^ k * ∏ i : Fin d, (a i)!) *
