@@ -13,7 +13,7 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Nat.Factorial.DoubleFactorial
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogEstimates
 import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
 import CslibFrontier.Probability.BitString.Rademacher
@@ -298,11 +298,8 @@ theorem nSpin_neuron_flip_prob_le {M N n : ℕ} (hn : 1 ≤ n)
       rw [hrow_eq]
       refine pow_le_pow_left₀ (Finset.expect_nonneg fun _ _ => (Real.exp_pos _).le)
         (expect_exp_neg_signVal_mul_pow_le (n - 1) i ht) m
-  · have h1 : (𝔼 ξ : Fin M → Fin N → Bool,
-        if nSpinUpdate n ξ (ξ μ) i ≠ ξ μ i then (1 : ℝ) else 0) ≤ 1 := by
-      refine (Finset.expect_le_expect fun _ _ => ?_).trans_eq
-        (Finset.expect_const Finset.univ_nonempty _)
-      split_ifs <;> norm_num
+  · have h1 := Cslib.ForMathlib.Fintype.expect_boole_le_one (𝕜 := ℝ)
+      (fun ξ : Fin M → Fin N → Bool => nSpinUpdate n ξ (ξ μ) i ≠ ξ μ i)
     have hexp : 1 ≤ Real.exp (-(t * (N : ℝ) ^ (n - 1))) :=
       Real.one_le_exp (by nlinarith [pow_nonneg (Nat.cast_nonneg N : (0 : ℝ) ≤ N) (n - 1)])
     have hcosh : 1 ≤ (𝔼 η : Fin N → Bool,
@@ -349,11 +346,8 @@ theorem nSpin_single_stability_error_le {M N n : ℕ} (hn : 1 ≤ n)
             (mul_le_mul_of_nonneg_left hpow (Real.exp_pos _).le)
       _ = _ := by
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← Real.exp_add]
-  · have h1 : (𝔼 ξ : Fin M → Fin N → Bool,
-        if ∃ i : Fin N, nSpinUpdate n ξ (ξ μ) i ≠ ξ μ i then (1 : ℝ) else 0) ≤ 1 := by
-      refine (Finset.expect_le_expect fun _ _ => ?_).trans_eq
-        (Finset.expect_const Finset.univ_nonempty _)
-      split_ifs <;> norm_num
+  · have h1 := Cslib.ForMathlib.Fintype.expect_boole_le_one (𝕜 := ℝ)
+      (fun ξ : Fin M → Fin N → Bool => ∃ i : Fin N, nSpinUpdate n ξ (ξ μ) i ≠ ξ μ i)
     have hN1 : (1 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
     have hexp : 1 ≤ Real.exp (-(t * (N : ℝ) ^ (n - 1)) +
         ((M - 1 : ℕ) : ℝ) * (t ^ 2 * (N : ℝ) ^ (n - 1) * ((2 * (n - 1) - 1)‼ : ℝ) / 2 +
@@ -374,7 +368,6 @@ theorem nSpin_single_stability_error_le {M N n : ℕ} (hn : 1 ≤ n)
 private theorem nSpin_exponent_bound {M N k : ℕ} {c : ℝ}
     (hNpos : (0 : ℝ) < N) (hc_gt : 2 * ((2 * k - 1)‼ : ℝ) < c)
     (hMN : (M : ℝ) ≤ (N : ℝ) ^ k / (c * Real.log (N : ℝ)))
-    (hlog2 : 2 ≤ Real.log (N : ℝ)) (hlog_c : 1 / c ≤ Real.log (N : ℝ))
     (hlog_tail : 2 * (((2 * k - 1)‼ : ℝ)⁻¹ * c + (k : ℝ) + 1) ≤ Real.log (N : ℝ))
     (hremSm : (Real.log (N : ℝ)) ^ (4 * k + 3) / (N : ℝ) ^ k <
       4 / ((((2 * k - 1)‼ : ℝ)⁻¹) ^ 4 * c ^ 3)) :
@@ -388,9 +381,15 @@ private theorem nSpin_exponent_bound {M N k : ℕ} {c : ℝ}
       Real.exp (-((c / (2 * κ) - 1) * Real.log (N : ℝ)) + 2) := by
   intro κ t B
   have hNk_pos : 0 < (N : ℝ) ^ k := pow_pos hNpos k
-  have hκ_pos : 0 < κ := Nat.cast_pos.mpr (Nat.doubleFactorial_pos (2 * k - 1))
+  have hκ_ge1 : (1 : ℝ) ≤ κ := Nat.one_le_cast.mpr (Nat.doubleFactorial_pos (2 * k - 1))
+  have hκ_pos : 0 < κ := by linarith
   have hc_pos : 0 < c := by linarith
+  have hlog2 : 2 ≤ Real.log (N : ℝ) := by
+    have : 0 ≤ κ⁻¹ * c := by positivity
+    have : (0 : ℝ) ≤ (k : ℝ) := Nat.cast_nonneg k
+    linarith
   have hlog_pos : 0 < Real.log (N : ℝ) := by linarith
+  have hclog : 1 ≤ c * Real.log (N : ℝ) := by nlinarith
   have htNk : t * (N : ℝ) ^ k = κ⁻¹ * c * Real.log (N : ℝ) := by
     dsimp only [t]
     field_simp [hNk_pos.ne']
@@ -424,12 +423,10 @@ private theorem nSpin_exponent_bound {M N k : ℕ} {c : ℝ}
   have hC : ((M - 1 : ℕ) : ℝ) *
       (2 * Real.exp (t * (N : ℝ) ^ k - B ^ 2 / (2 * (N : ℝ)))) ≤ 1 := by
     have hm_Nk : ((M - 1 : ℕ) : ℝ) ≤ (N : ℝ) ^ k :=
-      hm_le.trans ((div_le_iff₀ (mul_pos hc_pos hlog_pos)).mpr
-        (by nlinarith [(div_le_iff₀ hc_pos).mp hlog_c]))
+      hm_le.trans ((div_le_iff₀ (mul_pos hc_pos hlog_pos)).mpr (by nlinarith))
     refine (mul_le_mul_of_nonneg_right hm_Nk (by positivity)).trans ?_
     rw [htNk, show B ^ 2 / (2 * (N : ℝ)) = (Real.log (N : ℝ)) ^ 2 / 2 by
-      rw [hB_sq]
-      field_simp [hNpos.ne']]
+      rw [hB_sq]; field_simp [hNpos.ne']]
     calc (N : ℝ) ^ k * (2 * Real.exp (κ⁻¹ * c * Real.log (N : ℝ) - (Real.log (N : ℝ)) ^ 2 / 2))
         ≤ Real.exp ((k : ℝ) * Real.log (N : ℝ)) *
             (Real.exp 1 * Real.exp (κ⁻¹ * c * Real.log (N : ℝ) - (Real.log (N : ℝ)) ^ 2 / 2)) := by
@@ -439,17 +436,11 @@ private theorem nSpin_exponent_bound {M N k : ℕ} {c : ℝ}
               (Real.exp_pos _).le) hNk_pos.le
       _ = Real.exp ((k : ℝ) * Real.log (N : ℝ) + 1 +
             (κ⁻¹ * c * Real.log (N : ℝ) - (Real.log (N : ℝ)) ^ 2 / 2)) := by
-          rw [← Real.exp_add, ← Real.exp_add]
-          congr 1
-          ring
+          rw [← Real.exp_add, ← Real.exp_add]; congr 1; ring
       _ ≤ 1 := Real.exp_le_one_iff.mpr (by nlinarith)
-  have hlead : t * (N : ℝ) ^ k = (c / κ) * Real.log (N : ℝ) := by
-    rw [htNk]
-    ring
+  have hlead : t * (N : ℝ) ^ k = (c / κ) * Real.log (N : ℝ) := by rw [htNk]; ring
   have hγ_eq : Real.log (N : ℝ) - c / κ * Real.log (N : ℝ) + c / (2 * κ) * Real.log (N : ℝ) =
-      -((c / (2 * κ) - 1) * Real.log (N : ℝ)) := by
-    field_simp [hκ_pos.ne']
-    ring
+      -((c / (2 * κ) - 1) * Real.log (N : ℝ)) := by field_simp [hκ_pos.ne']; ring
   rw [hlead] at hC
   rw [hlead, mul_add, mul_add]
   linarith
@@ -477,20 +468,14 @@ theorem nSpin_single_stability_tendsto_zero {n : ℕ} (hn : 2 ≤ n)
   have hc_gt : 2 * κ < c := by rwa [show κ = ((2 * n - 3)‼ : ℝ) by rw [← h2k]]
   have hc_pos : 0 < c := by linarith
   have hγ_pos : 0 < c / (2 * κ) - 1 := sub_pos.mpr ((one_lt_div (by positivity)).mpr hc_gt)
-  have hlog_atTop : Tendsto (fun N : ℕ => Real.log (N : ℝ)) atTop atTop :=
-    Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
   have hub_lim : Tendsto (fun N : ℕ =>
       Real.exp (-((c / (2 * κ) - 1) * Real.log (N : ℝ)) + 2)) atTop (𝓝 0) := by
-    have h1 : Tendsto (fun N : ℕ => -(c / (2 * κ) - 1) * Real.log (N : ℝ) + 2) atTop atBot :=
-      (hlog_atTop.const_mul_atTop_of_neg (neg_lt_zero.mpr hγ_pos)).atBot_add tendsto_const_nhds
-    exact (Real.tendsto_exp_atBot.comp h1).congr fun N => by
-      dsimp only [Function.comp_apply]
-      rw [neg_mul]
+    simpa only [Real.exp_add, neg_mul, zero_mul] using
+      (Cslib.ForMathlib.Real.tendsto_exp_neg_mul_log_natCast hγ_pos).mul_const (Real.exp 2)
   refine squeeze_zero'
     (Eventually.of_forall fun _ => Cslib.ForMathlib.Fintype.expect_boole_nonneg _) ?_ hub_lim
-  have h_log_big : ∀ᶠ N : ℕ in atTop,
-      max 2 (max (1 / c) (2 * (κ⁻¹ * c + (k : ℝ) + 1))) ≤ Real.log (N : ℝ) :=
-    hlog_atTop.eventually (eventually_ge_atTop _)
+  have h_log_big : ∀ᶠ N : ℕ in atTop, 2 * (κ⁻¹ * c + (k : ℝ) + 1) ≤ Real.log (N : ℝ) :=
+    Cslib.ForMathlib.Real.tendsto_log_natCast_atTop.eventually (eventually_ge_atTop _)
   have h_rem_small : ∀ᶠ N : ℕ in atTop,
       (Real.log (N : ℝ)) ^ (4 * k + 3) / (N : ℝ) ^ k < 4 / ((κ⁻¹) ^ 4 * c ^ 3) := by
     have hlim : Tendsto (fun N : ℕ => (Real.log (N : ℝ)) ^ (4 * k + 3) / (N : ℝ) ^ k)
@@ -498,18 +483,29 @@ theorem nSpin_single_stability_tendsto_zero {n : ℕ} (hn : 2 ≤ n)
       have h := ((isLittleO_log_rpow_rpow_atTop ((4 * k + 3 : ℕ) : ℝ)
         (by positivity : (0 : ℝ) < (k : ℝ))).tendsto_div_nhds_zero).comp
         tendsto_natCast_atTop_atTop
-      exact h.congr fun N => by
-        simp only [Function.comp_apply, Real.rpow_natCast]
+      exact h.congr fun N => by simp only [Function.comp_apply, Real.rpow_natCast]
     exact hlim.eventually (gt_mem_nhds (by positivity))
   filter_upwards [eventually_ge_atTop 2, hM, h_log_big, h_rem_small] with N hN2 hMN hlogB hremSm
   exact (nSpin_single_stability_error_le (by omega) (μ N)
       (κ⁻¹ * c * Real.log (N : ℝ) / (N : ℝ) ^ k) (Real.sqrt (N : ℝ) * Real.log (N : ℝ))).trans
-    (nSpin_exponent_bound (Nat.cast_pos.mpr (by omega)) hc_gt hMN
-      ((le_max_left _ _).trans hlogB)
-      ((le_max_left _ _).trans ((le_max_right _ _).trans hlogB))
-      ((le_max_right _ _).trans ((le_max_right _ _).trans hlogB)) hremSm)
+    (nSpin_exponent_bound (Nat.cast_pos.mpr (by omega)) hc_gt hMN hlogB hremSm)
 
-/-! ### Non-vacuity witness -/
+/-! ### Non-vacuity and boundary witnesses -/
+
+/-- Tie-boundary witness: for `n = 3`, `N = 1`, and two opposite stored bits, the local field on
+the negative row (`true`, sign `-1`) vanishes, so the `0 ↦ +1` tie rule flips it to `false`. This
+shows why the weak inequality in `nSpin_pow_le_noise_of_update_ne` is tight. -/
+private example :
+    let ξ : Fin 2 → Fin 1 → Bool := ![fun _ => false, fun _ => true]
+    nSpinField 3 ξ (ξ 1) 0 = 0 ∧ nSpinUpdate 3 ξ (ξ 1) 0 = false ∧
+      nSpinUpdate 3 ξ (ξ 1) 0 ≠ ξ 1 0 := by
+  intro ξ
+  have hf : nSpinField 3 ξ (ξ 1) 0 = 0 := by
+    rw [nSpinField_eq (by omega)]
+    simp [ξ, Fin.sum_univ_two, signVal]
+  have hupd : nSpinUpdate 3 ξ (ξ 1) 0 = false := by
+    simp [nSpinUpdate_def, hf, signRound]
+  exact ⟨hf, hupd, by rw [hupd]; simp [ξ]⟩
 
 /-- Witness: for `n = 2`, `c = 3 > 2 * 1‼`, and `M(N) = 1`, the hypotheses of
 `nSpin_single_stability_tendsto_zero` are simultaneously satisfied and the instability probability
