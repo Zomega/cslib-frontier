@@ -236,14 +236,6 @@ theorem norm_eq_one_of_tangent_ode {x w : ℝ → E}
     linarith
   nlinarith [norm_nonneg (x t)]
 
-/-- Two unit vectors with inner product `1` are equal. -/
-theorem eq_of_unit_inner_eq_one {u v : E} (hu : ‖u‖ = 1) (hv : ‖v‖ = 1) (h : ⟪u, v⟫ = 1) :
-    u = v := by
-  have hsq : ‖u - v‖ ^ 2 = 0 := by
-    rw [norm_sub_sq_real, hu, hv, h]
-    ring
-  exact sub_eq_zero.mp (norm_eq_zero.mp (sq_eq_zero_iff.mp hsq))
-
 /-! ### Non-vacuity witness -/
 
 /-- Witness: on `ℝ`, the tangent projection at the unit vector `1` annihilates every vector. -/

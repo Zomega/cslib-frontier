@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotClosed
-import CslibFrontier.Foundations.Geometry.SphereProjection
 
 /-!
 # Equilateral minimality (EQ)
@@ -323,8 +322,8 @@ private theorem core_step (w : Fin 3 → E) (hw : ∀ i, ‖w i‖ = 1) {h : ℝ
     · exact hlt
     · rcases sq_eq_one_iff.mp heq with hi | hi
       · have h01 :=
-          (Cslib.ForMathlib.eq_of_unit_inner_eq_one (hw 0) (hw 1) (le_antisymm hx1 (hi ▸ hxi))).symm
-        have hi2 := (Cslib.ForMathlib.eq_of_unit_inner_eq_one (hw i) (hw 2) hi).symm
+          ((inner_eq_one_iff_of_norm_eq_one (hw 0) (hw 1)).mp (le_antisymm hx1 (hi ▸ hxi))).symm
+        have hi2 := ((inner_eq_one_iff_of_norm_eq_one (hw i) (hw 2)).mp hi).symm
         rcases hi01 with rfl | rfl <;>
           norm_num [Pot, h01, hi2, real_inner_self_eq_norm_sq, hw] at hPpos
       · linarith only [hsi, hx1, hi]

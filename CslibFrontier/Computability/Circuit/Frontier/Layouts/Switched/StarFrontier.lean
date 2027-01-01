@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.IdealBounds
-import CslibFrontier.Foundations.Geometry.SphereProjection
 
 /-!
 # G2: the star frontier bound
@@ -211,7 +210,7 @@ theorem starFrontier {r : ℝ} (hr : 0 < r) (hrs : r ≤ rStar) {a : E} {d : ℕ
       (hg : ¬⟪a, b i⟫ < 1) : ⟪a, x⟫ = t := by
     have h1 : ⟪a, b i⟫ = 1 := le_antisymm
       ((real_inner_le_norm a (b i)).trans_eq (by rw [ha, hb i, mul_one])) (not_lt.mp hg)
-    exact le_antisymm ((Cslib.ForMathlib.eq_of_unit_inner_eq_one ha (hb i) h1).symm ▸ hi) hZ
+    exact le_antisymm (((inner_eq_one_iff_of_norm_eq_one ha (hb i)).mp h1).symm ▸ hi) hZ
   by_cases hI : ∃ i, ⟪a, b i⟫ < 1
   · obtain ⟨W, pick, hSpos, hWnorm, hWorth, hdecomp, hpick, hpick_eq⟩ :=
       exists_unit_residuals ha hb (fun i => hr.le.trans (hab i)) hI
