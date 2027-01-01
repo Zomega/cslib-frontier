@@ -281,27 +281,18 @@ theorem expect_exp_mul_sq_sum_mul_signVal_le (a : ι → ℝ) {t : ℝ} (ht : 0 
 
 private theorem choose_two_mul_doubleFactorial_le {l r : ℕ} (hr : r ≤ l) :
     Nat.choose (2 * l) (2 * r) * (2 * r - 1)‼ ≤ (2 * l - 1)‼ * Nat.choose l r := by
-  have hpos : 0 < (2 * (l - r))! * (2 ^ r * r !) := by positivity
-  refine Nat.le_of_mul_le_mul_right ?_ hpos
-  have hsub : 2 * l - 2 * r = 2 * (l - r) := by omega
-  have hlhs : Nat.choose (2 * l) (2 * r) * (2 * r - 1)‼ * ((2 * (l - r))! * (2 ^ r * r !)) =
-      (2 * l)! := by
-    calc _ = Nat.choose (2 * l) (2 * r) * (2 ^ r * r ! * (2 * r - 1)‼) * (2 * (l - r))! := by
-          ring
-      _ = Nat.choose (2 * l) (2 * r) * (2 * r)! * (2 * l - 2 * r)! := by
-          rw [← Cslib.ForMathlib.factorial_two_mul_eq r, hsub]
-      _ = (2 * l)! := Nat.choose_mul_factorial_mul_factorial (by omega)
-  have hrhs : (2 * l - 1)‼ * Nat.choose l r * ((2 * (l - r))! * (2 ^ r * r !)) =
-      (2 * l)! * (2 * (l - r) - 1)‼ := by
-    rw [Cslib.ForMathlib.factorial_two_mul_eq (l - r)]
-    have hch : Nat.choose l r * r ! * (l - r)! = l ! :=
-      Nat.choose_mul_factorial_mul_factorial hr
-    have hpow : 2 ^ r * 2 ^ (l - r) = 2 ^ l := by rw [← pow_add, Nat.add_sub_of_le hr]
-    calc _ = (2 ^ r * 2 ^ (l - r)) * (Nat.choose l r * r ! * (l - r)!) *
-              (2 * l - 1)‼ * (2 * (l - r) - 1)‼ := by ring
-      _ = (2 ^ l * l ! * (2 * l - 1)‼) * (2 * (l - r) - 1)‼ := by rw [hpow, hch]
-      _ = (2 * l)! * (2 * (l - r) - 1)‼ := by rw [← Cslib.ForMathlib.factorial_two_mul_eq l]
-  rw [hlhs, hrhs]
+  let f : Bool → ℕ := fun b => if b then l - r else r
+  have hne : (false : Bool) ≠ true := Bool.false_ne_true
+  have hsum : ∑ b ∈ ({false, true} : Finset Bool), f b = l := by
+    rw [Finset.sum_pair hne]
+    simp only [f, Bool.false_eq_true, ↓reduceIte]
+    omega
+  have hid := Cslib.ForMathlib.doubleFactorial_mul_multinomial hsum
+  rw [Nat.binomial_eq_choose hne, Nat.binomial_eq_choose hne, Finset.prod_pair hne] at hid
+  dsimp only [f] at hid
+  simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_sub_of_le hr,
+    show 2 * r + 2 * (l - r) = 2 * l by omega] at hid
+  rw [hid, ← mul_assoc]
   exact Nat.le_mul_of_pos_right _ (Nat.doubleFactorial_pos _)
 
 private theorem avg_add_sub_one_pow_two_mul (x : ℝ) (l : ℕ) :
