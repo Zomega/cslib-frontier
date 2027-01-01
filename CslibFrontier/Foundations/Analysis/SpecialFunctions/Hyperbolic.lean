@@ -45,8 +45,7 @@ power series term by term.
 * `Cslib.ForMathlib.Real.tanh_ge_sub_cube_div_three`: `x - x³ / 3 ≤ tanh x` for `x ≥ 0`.
 * `Cslib.ForMathlib.Real.log_cosh_ge_sq_div_two_sub_quartic`:
   `x² / 2 - x⁴ / 12 ≤ log (cosh x)`.
-* `Cslib.ForMathlib.Real.one_lt_cosh_of_ne_zero`, `Cslib.ForMathlib.Real.self_lt_sinh_of_pos`,
-  `Cslib.ForMathlib.Real.tanh_lt_self_of_pos`, `Cslib.ForMathlib.Real.log_cosh_lt_sq_div_two`:
+* `Cslib.ForMathlib.Real.tanh_lt_self_of_pos`, `Cslib.ForMathlib.Real.log_cosh_lt_sq_div_two`:
   strict hyperbolic inequalities.
 * `Cslib.ForMathlib.Real.strictAntiOn_tanh_div_self`: `z ↦ tanh z / z` is strictly antitone on
   `(0, ∞)`.
@@ -266,31 +265,6 @@ theorem cosh_le_exp_abs (x : ℝ) : cosh x ≤ exp |x| := by
   rw [cosh_eq]
   linarith [exp_le_exp.mpr (le_abs_self x), exp_le_exp.mpr (neg_le_abs x)]
 
-/-- For every `z ≠ 0`, `1 < cosh z`. -/
-theorem one_lt_cosh_of_ne_zero {z : ℝ} (hz : z ≠ 0) : 1 < cosh z := by
-  have hsq : cosh z ^ 2 - sinh z ^ 2 = 1 := cosh_sq_sub_sinh_sq z
-  have hsinh : sinh z ≠ 0 := fun h => by
-    rw [sinh_eq] at h
-    have : z = -z := exp_injective (by linarith)
-    exact hz (by linarith)
-  have hpos : 0 < sinh z ^ 2 := sq_pos_of_ne_zero hsinh
-  nlinarith [cosh_pos z]
-
-/-- For every `u > 0`, `u < sinh u`. -/
-theorem self_lt_sinh_of_pos {u : ℝ} (hu : 0 < u) : u < sinh u := by
-  let f : ℝ → ℝ := fun t => sinh t - t
-  have hcont : ContinuousOn f (Set.Ici 0) := (continuous_sinh.sub continuous_id).continuousOn
-  have hpos : ∀ x ∈ interior (Set.Ici (0 : ℝ)), 0 < deriv f x := by
-    intro x hx
-    rw [interior_Ici] at hx
-    have hd : HasDerivAt f (cosh x - 1) x := (hasDerivAt_sinh x).sub (hasDerivAt_id x)
-    rw [hd.deriv]
-    linarith [one_lt_cosh_of_ne_zero hx.ne']
-  have h := (strictMonoOn_of_deriv_pos (convex_Ici 0) hcont hpos)
-    (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr hu.le) hu
-  simp only [f, sinh_zero, sub_zero] at h
-  linarith
-
 /-- For every `z > 0`, `tanh z < z`. -/
 theorem tanh_lt_self_of_pos {z : ℝ} (hz : 0 < z) : tanh z < z := by
   let f : ℝ → ℝ := fun t => t - tanh t
@@ -301,7 +275,7 @@ theorem tanh_lt_self_of_pos {z : ℝ} (hz : 0 < z) : tanh z < z := by
     have hd : HasDerivAt f (1 - (cosh x)⁻¹ ^ 2) x :=
       (hasDerivAt_id x).fun_sub (hasDerivAt_tanh x)
     rw [hd.deriv, inv_pow, sub_pos, inv_lt_one_iff₀]
-    exact Or.inr (by nlinarith [one_lt_cosh_of_ne_zero hx.ne'])
+    exact Or.inr (by nlinarith [Real.one_lt_cosh.mpr hx.ne'])
   have h := (strictMonoOn_of_deriv_pos (convex_Ici 0) hcont hpos)
     (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr hz.le) hz
   simp only [f, tanh_zero, sub_zero] at h
@@ -350,7 +324,7 @@ theorem strictAntiOn_tanh_div_self :
   rw [hnum]
   apply div_neg_of_neg_of_pos _ (sq_pos_of_ne_zero hc)
   have h2 : sinh (2 * z) = 2 * sinh z * cosh z := sinh_two_mul z
-  linarith [self_lt_sinh_of_pos (show 0 < 2 * z by linarith)]
+  linarith [Real.self_lt_sinh_iff.mpr (show 0 < 2 * z by linarith)]
 
 /-- For `c > 0`, `s ↦ log (cosh √(c s))` is strictly concave on `[0, ∞)`. -/
 theorem strictConcaveOn_log_cosh_sqrt {c : ℝ} (hc : 0 < c) :

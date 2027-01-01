@@ -19,7 +19,6 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Zero-field Curie–Weiss variational potential, spontaneous magnetization, and limiting pressure
