@@ -20,24 +20,30 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Exponential cone collapse and high-dimensional clustering for spherical self-attention
+# Exponential cone collapse and supplied-flow clustering bounds for spherical self-attention
 
-Formalizes the open-hemisphere exponential cone-collapse theorem and its high-dimensional
-probabilistic consequences for spherical self-attention (SA and USA), following Geshkovski,
-Letrouit, Polyanskiy, and Rigollet [Geshkovski2025] and Wendel [Wendel1962] (no specific theorem
-numbers or locators claimed):
+Establishes deterministic exponential cone-collapse estimates and conditional outer-measure
+clustering bounds for caller-supplied all-real-time trajectories of identity-matrix
+(`Q = K = V = I`) spherical self-attention (SA and USA), motivated by Geshkovski, Letrouit,
+Polyanskiy, and Rigollet [Geshkovski2025] and Wendel [Wendel1962] (background framing only; no
+locators claimed). Forward Cauchy-problem existence/uniqueness, arbitrary query/key matrices, and
+measurability of the clustering event are not established here and remain open in the tracking
+issue.
 
-* **Exponential cone collapse:** `weighted_sphere_pairwise_tendsto_zero`,
+* **Deterministic exponential cone collapse:** `weighted_sphere_pairwise_tendsto_zero`,
   `weighted_sphere_cone_collapse_tendsto`, `weighted_sphere_limit_mem_cone`,
   `weighted_sphere_exp_rate_of_pos_minCorr`, and `weighted_sphere_cone_collapse` prove exponential
-  convergence to a single unit vector in the closed convex cone of the tokens (building on
-  `minCorr` and `hemisphere_minCorr_monotoneOn` from
-  `CslibFrontier/MachineLearning/Transformers/GLPR/Consensus.lean`), specialized to
-  `sa_cone_collapse` and `usa_cone_collapse`.
-* **High-dimensional clustering & Wendel bound:** `sa_ae_exponential_clustering_of_le` and
-  `usa_ae_exponential_clustering_of_le` establish a.s. exponential clustering for `1 ≤ n ≤ d`,
-  while `wendelProb_le_sa_clustering_prob` and `wendelProb_le_usa_clustering_prob` lower-bound
-  the clustering probability by `wendelProb n d` for all `d, n ≥ 1`.
+  convergence of a supplied all-real-time spherical trajectory to a single unit vector in the
+  closed convex cone of the tokens (building on `minCorr` and `hemisphere_minCorr_monotoneOn` from
+  `CslibFrontier/MachineLearning/Transformers/GLPR/Consensus.lean`), with specializations
+  `sa_cone_collapse` and `usa_cone_collapse` for supplied identity-matrix SA and USA trajectories.
+* **Conditional supplied-flow clustering & Wendel outer-measure bounds:**
+  `sa_flow_ae_expClustering_of_le` and `usa_flow_ae_expClustering_of_le` establish a.e.
+  exponential clustering for `1 ≤ n ≤ d` conditional on a caller-supplied all-real-time SA/USA
+  flow family, while `wendelProb_le_sa_flow_outerMeasure_expClustering` and
+  `wendelProb_le_usa_flow_outerMeasure_expClustering` lower-bound the product outer measure of
+  `expClusteringSet x` by `wendelProb n d` for all `d, n ≥ 1` without establishing measurability
+  of `expClusteringSet x`.
 
 ## References
 
@@ -627,10 +633,11 @@ private theorem abs_beta_inner_le (β : ℝ) {u v : E} (hu : ‖u‖ = 1) (hv : 
   rw [abs_mul]
   nlinarith [abs_nonneg β]
 
-/-- **Exponential cone collapse for normalized softmax self-attention (SA)** (following
-[Geshkovski2025]): in any finite-dimensional real inner product space `E`, if a spherical SA
-trajectory `x` starts in an open hemisphere `{z | 0 < ⟪z, w⟫}`, then all tokens converge
-exponentially to a common unit vector `xstar`. -/
+/-- Exponential cone collapse for a supplied all-real-time trajectory of identity-matrix
+(`Q = K = V = I`) normalized softmax self-attention (SA) (motivated by [Geshkovski2025]; does not
+construct the forward Cauchy solution or cover general `Q, K` matrices): in any finite-dimensional
+real inner product space `E`, if `x` starts in an open hemisphere `{z | 0 < ⟪z, w⟫}`, then all
+tokens converge exponentially to a common unit vector `xstar`. -/
 theorem sa_cone_collapse [FiniteDimensional ℝ E] [Nonempty ι] (β : ℝ)
     {x : ℝ → ι → E} (h0 : ∀ i, ‖x 0 i‖ = 1)
     (hx : ∀ t i, HasDerivAt (fun s => x s i) (saVel β (x t) i) t)
@@ -674,10 +681,11 @@ theorem sa_cone_collapse [FiniteDimensional ℝ E] [Nonempty ι] (β : ℝ)
       exact hx t i)
     hpos0
 
-/-- **Exponential cone collapse for unnormalized self-attention (USA)** (following
-[Geshkovski2025]): in any finite-dimensional real inner product space `E`, if a spherical
-exponential USA trajectory `x` starts in an open hemisphere `{z | 0 < ⟪z, w⟫}`, then all tokens
-converge exponentially to a common unit vector `xstar`. -/
+/-- Exponential cone collapse for a supplied all-real-time trajectory of identity-matrix
+(`Q = K = V = I`) unnormalized exponential self-attention (USA) (motivated by [Geshkovski2025];
+does not construct the forward Cauchy solution or cover general `Q, K` matrices): in any
+finite-dimensional real inner product space `E`, if `x` starts in an open hemisphere
+`{z | 0 < ⟪z, w⟫}`, then all tokens converge exponentially to a common unit vector `xstar`. -/
 theorem usa_cone_collapse [FiniteDimensional ℝ E] [Nonempty ι] (β : ℝ)
     {x : ℝ → ι → E} (h0 : ∀ i, ‖x 0 i‖ = 1)
     (hx : ∀ t i, HasDerivAt (fun s => x s i)
@@ -755,10 +763,11 @@ private theorem wendelProb_le_expClustering_of_hemisphere {d n : ℕ} (hd : 1 �
   filter_upwards [sphereMeasure_pi_ae_norm_eq_one hd n] with x₀ hx₀ hhemi
   exact hcone x₀ hx₀ hhemi
 
-/-- **High-dimensional almost-sure exponential clustering for SA** (following [Geshkovski2025]):
-for all `1 ≤ n ≤ d` and `β : ℝ`, i.i.d. uniform initial tokens on `S^{d - 1}` almost surely
-converge exponentially to a common unit vector under SA. -/
-theorem sa_ae_exponential_clustering_of_le {d n : ℕ} (hn : 1 ≤ n) (hnd : n ≤ d) (β : ℝ)
+/-- Conditional almost-everywhere exponential clustering for a caller-supplied all-real-time
+identity-matrix SA flow family `x` (motivated by [Geshkovski2025]): for `1 ≤ n ≤ d` and `β : ℝ`,
+given `hinit` and `hx` on unit initial configurations, `x₀ ∈ expClusteringSet x` holds for
+product-sphere-almost-every `x₀`. -/
+theorem sa_flow_ae_expClustering_of_le {d n : ℕ} (hn : 1 ≤ n) (hnd : n ≤ d) (β : ℝ)
     {x : (Fin n → EuclideanSpace ℝ (Fin d)) → ℝ → Fin n → EuclideanSpace ℝ (Fin d)}
     (hinit : ∀ x₀, (∀ i, ‖x₀ i‖ = 1) → x x₀ 0 = x₀)
     (hx : ∀ x₀, (∀ i, ‖x₀ i‖ = 1) →
@@ -772,10 +781,11 @@ theorem sa_ae_exponential_clustering_of_le {d n : ℕ} (hn : 1 ≤ n) (hnd : n �
   exact sa_cone_collapse β (by simpa only [hinit x₀ hx₀] using hx₀) (hx x₀ hx₀)
     (by simpa only [hinit x₀ hx₀] using hpos)
 
-/-- **High-dimensional almost-sure exponential clustering for USA** (following [Geshkovski2025]):
-for all `1 ≤ n ≤ d` and `β : ℝ`, i.i.d. uniform initial tokens on `S^{d - 1}` almost surely
-converge exponentially to a common unit vector under exponential USA. -/
-theorem usa_ae_exponential_clustering_of_le {d n : ℕ} (hn : 1 ≤ n) (hnd : n ≤ d) (β : ℝ)
+/-- Conditional almost-everywhere exponential clustering for a caller-supplied all-real-time
+identity-matrix exponential USA flow family `x` (motivated by [Geshkovski2025]): for `1 ≤ n ≤ d`
+and `β : ℝ`, given `hinit` and `hx` on unit initial configurations, `x₀ ∈ expClusteringSet x`
+holds for product-sphere-almost-every `x₀`. -/
+theorem usa_flow_ae_expClustering_of_le {d n : ℕ} (hn : 1 ≤ n) (hnd : n ≤ d) (β : ℝ)
     {x : (Fin n → EuclideanSpace ℝ (Fin d)) → ℝ → Fin n → EuclideanSpace ℝ (Fin d)}
     (hinit : ∀ x₀, (∀ i, ‖x₀ i‖ = 1) → x x₀ 0 = x₀)
     (hx : ∀ x₀, (∀ i, ‖x₀ i‖ = 1) →
@@ -790,12 +800,12 @@ theorem usa_ae_exponential_clustering_of_le {d n : ℕ} (hn : 1 ≤ n) (hnd : n 
   exact usa_cone_collapse β (by simpa only [hinit x₀ hx₀] using hx₀) (hx x₀ hx₀)
     (by simpa only [hinit x₀ hx₀] using hpos)
 
-/-- **Wendel clustering-probability lower bound for SA** (following [Geshkovski2025],
-[Wendel1962]): for all `d ≥ 1`, `n ≥ 1` (in particular `d < n`), and `β : ℝ`, the probability
-that i.i.d. uniform tokens on `S^{d - 1}` cluster exponentially under SA is at least
-`wendelProb n d`. -/
-theorem wendelProb_le_sa_clustering_prob {d n : ℕ} (hd : 1 ≤ d) (hn : 1 ≤ n) (β : ℝ)
-    {x : (Fin n → EuclideanSpace ℝ (Fin d)) → ℝ → Fin n → EuclideanSpace ℝ (Fin d)}
+/-- Conditional Wendel outer-measure lower bound for a caller-supplied all-real-time
+identity-matrix SA flow family `x` (motivated by [Geshkovski2025], [Wendel1962]): for `d, n ≥ 1`
+and `β : ℝ`, the product-sphere outer measure of `expClusteringSet x` is at least
+`wendelProb n d` (measurability of `expClusteringSet x` is not established). -/
+theorem wendelProb_le_sa_flow_outerMeasure_expClustering {d n : ℕ} (hd : 1 ≤ d) (hn : 1 ≤ n)
+    (β : ℝ) {x : (Fin n → EuclideanSpace ℝ (Fin d)) → ℝ → Fin n → EuclideanSpace ℝ (Fin d)}
     (hinit : ∀ x₀, (∀ i, ‖x₀ i‖ = 1) → x x₀ 0 = x₀)
     (hx : ∀ x₀, (∀ i, ‖x₀ i‖ = 1) →
       ∀ t i, HasDerivAt (fun s => x x₀ s i) (saVel β (x x₀ t) i) t) :
@@ -809,12 +819,12 @@ theorem wendelProb_le_sa_clustering_prob {d n : ℕ} (hd : 1 ≤ d) (hn : 1 ≤ 
   exact sa_cone_collapse β (by simpa only [hinit x₀ hx₀] using hx₀) (hx x₀ hx₀)
     (by simpa only [hinit x₀ hx₀] using hpos)
 
-/-- **Wendel clustering-probability lower bound for USA** (following [Geshkovski2025],
-[Wendel1962]): for all `d ≥ 1`, `n ≥ 1` (in particular `d < n`), and `β : ℝ`, the probability
-that i.i.d. uniform tokens on `S^{d - 1}` cluster exponentially under exponential USA is at least
-`wendelProb n d`. -/
-theorem wendelProb_le_usa_clustering_prob {d n : ℕ} (hd : 1 ≤ d) (hn : 1 ≤ n) (β : ℝ)
-    {x : (Fin n → EuclideanSpace ℝ (Fin d)) → ℝ → Fin n → EuclideanSpace ℝ (Fin d)}
+/-- Conditional Wendel outer-measure lower bound for a caller-supplied all-real-time
+identity-matrix exponential USA flow family `x` (motivated by [Geshkovski2025], [Wendel1962]):
+for `d, n ≥ 1` and `β : ℝ`, the product-sphere outer measure of `expClusteringSet x` is at least
+`wendelProb n d` (measurability of `expClusteringSet x` is not established). -/
+theorem wendelProb_le_usa_flow_outerMeasure_expClustering {d n : ℕ} (hd : 1 ≤ d) (hn : 1 ≤ n)
+    (β : ℝ) {x : (Fin n → EuclideanSpace ℝ (Fin d)) → ℝ → Fin n → EuclideanSpace ℝ (Fin d)}
     (hinit : ∀ x₀, (∀ i, ‖x₀ i‖ = 1) → x x₀ 0 = x₀)
     (hx : ∀ x₀, (∀ i, ‖x₀ i‖ = 1) →
       ∀ t i, HasDerivAt (fun s => x x₀ s i)
