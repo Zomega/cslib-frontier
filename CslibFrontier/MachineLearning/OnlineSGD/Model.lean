@@ -14,10 +14,7 @@ public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.Topology.Instances.Matrix
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.Matrix.Order
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
 
@@ -28,18 +25,22 @@ Independent formulation of the deterministic finite-dimensional model and macros
 order-parameter state space for one-pass stochastic gradient descent (SGD) on two-layer neural
 networks in the teacher-student setup, crediting [SaadSolla1995] and
 [GoldtAdvaniSaxeKrzakalaZdeborova2019] for the model and order-parameter framework (no specific
-theorem number or locator claimed):
+theorem number or locator claimed). This is the first layer of the Online SGD order-parameter ODE
+limit stack tracked in #25617; the follow-up drift and concentration/ODE layers consume
+`NetWeights`, `SgdParams`, `localField`, `netOutput`, `teacherLabel`, `sgdErr`, `sgdStep`,
+`OrderParams`, `opCov`, `IsValidOP`, `orderParamsOf`, and the one-step update identities:
 
 * **Two-layer teacher-student model and one-pass SGD (`NetWeights`, `SgdParams`, `localField`,
-  `netOutput`, `teacherLabel`, `sgdErr`, `sampleLoss`, `sgdStep`, `sgdIter`):** defines the
-  student/teacher network outputs, half-squared sample loss, and one-pass SGD step with learning
-  rates `ηw` and `ηv / N`, and verifies that `sgdStep` performs exact coordinate gradient descent
-  on `sampleLoss` (`hasDerivAt_sampleLoss_v`, `hasDerivAt_sampleLoss_w`).
+  `netOutput`, `teacherLabel`, `sgdErr`, `sampleLoss`, `sgdStep`):** defines the student/teacher
+  network outputs, half-squared sample loss, and one-pass SGD step with learning rates `ηw` and
+  `ηv / N`, and proves that `sgdStep` performs exact coordinate gradient descent on `sampleLoss`
+  at `y = teacherLabel` (`sgdStep_v_eq_sub_rate_mul_deriv`, `sgdStep_w_eq_sub_rate_mul_deriv`).
 * **Macroscopic order parameters and PSD cone (`OrderIdx`, `OrderParams`, `opCov`, `IsValidOP`):**
   encodes `m = (R, Q, T, v*, v)` as a finite-index function type `OrderIdx K M → ℝ` (inheriting
   the `ℓ_∞` normed space, completeness, and Borel structure without new instances), defines the
-  block covariance matrix `opCov m = [[Q, R], [Rᵀ, T]]`, and proves entrywise Cauchy–Schwarz
-  bounds, conical convexity, and topological closedness of the physical PSD cone `IsValidOP`.
+  block covariance matrix `opCov m = Matrix.fromBlocks (opQ m) (opR m) (opR m)ᵀ (opT m)` on
+  `Fin K ⊕ Fin M`, and proves entrywise Cauchy–Schwarz bounds, conical convexity, and topological
+  closedness of the physical PSD cone `IsValidOP`.
 * **Microscopic realization and exact one-step updates (`orderParamsOf`,
   `exists_weights_of_isValidOP`, `opR_orderParamsOf_sgdStep`, `opQ_orderParamsOf_sgdStep`,
   `opV_orderParamsOf_sgdStep`):** proves that every microscopic weight pair induces a valid PSD
@@ -53,10 +54,9 @@ theorem number or locator claimed):
   hidden units and input dimension `N`.
 * `Cslib.MachineLearning.OnlineSGD.SgdParams`: hyperparameters `(ηw, ηv, σ)` of one-pass SGD.
 * `Cslib.MachineLearning.OnlineSGD.localField`, `Cslib.MachineLearning.OnlineSGD.netOutput`,
-  `Cslib.MachineLearning.OnlineSGD.teacherLabel`, `Cslib.MachineLearning.OnlineSGD.sampleLoss`:
-  pre-activations, network outputs, noisy teacher labels, and half-squared sample loss.
-* `Cslib.MachineLearning.OnlineSGD.sgdStep`, `Cslib.MachineLearning.OnlineSGD.sgdIter`:
-  single-step and iterated one-pass SGD updates.
+  `Cslib.MachineLearning.OnlineSGD.teacherLabel`, `Cslib.MachineLearning.OnlineSGD.sampleLoss`,
+  `Cslib.MachineLearning.OnlineSGD.sgdStep`: pre-activations, network outputs, noisy teacher
+  labels, half-squared sample loss, and single-step one-pass SGD update.
 * `Cslib.MachineLearning.OnlineSGD.OrderParams`, `Cslib.MachineLearning.OnlineSGD.opCov`,
   `Cslib.MachineLearning.OnlineSGD.IsValidOP`: macroscopic order-parameter state space, block
   covariance matrix, and physical PSD cone.
@@ -65,8 +65,10 @@ theorem number or locator claimed):
 ## Main results
 
 * `Cslib.MachineLearning.OnlineSGD.hasDerivAt_sampleLoss_v`,
-  `Cslib.MachineLearning.OnlineSGD.hasDerivAt_sampleLoss_w`: exact sample-loss partial derivatives
-  matching `sgdStep`.
+  `Cslib.MachineLearning.OnlineSGD.hasDerivAt_sampleLoss_w`,
+  `Cslib.MachineLearning.OnlineSGD.sgdStep_v_eq_sub_rate_mul_deriv`,
+  `Cslib.MachineLearning.OnlineSGD.sgdStep_w_eq_sub_rate_mul_deriv`: exact coordinate gradient
+  descent characterization of `sgdStep` on `sampleLoss` at `y = teacherLabel`.
 * `Cslib.MachineLearning.OnlineSGD.isClosed_isValidOP`,
   `Cslib.MachineLearning.OnlineSGD.IsValidOP.add_smul`,
   `Cslib.MachineLearning.OnlineSGD.IsValidOP.norm_le_of_diag`: closedness, conical convexity, and
@@ -159,6 +161,13 @@ theorem sgdErr_def {K M N : ℕ} (g : ℝ → ℝ) (θ : NetWeights K N) (θStar
     (x : Fin N → ℝ) (ζ : ℝ) :
     sgdErr g θ θStar σ x ζ = netOutput g θ x - netOutput g θStar x - σ * ζ := by rfl
 
+/-- The student residual against `teacherLabel` equals `sgdErr`. -/
+theorem netOutput_sub_teacherLabel_eq_sgdErr {K M N : ℕ} (g : ℝ → ℝ) (θ : NetWeights K N)
+    (θStar : NetWeights M N) (σ : ℝ) (x : Fin N → ℝ) (ζ : ℝ) :
+    netOutput g θ x - teacherLabel g θStar σ x ζ = sgdErr g θ θStar σ x ζ := by
+  rw [teacherLabel_def, sgdErr_def]
+  ring
+
 /-- Half-squared single-sample loss `(1 / 2) * (φ(x, θ) - y)²`. -/
 def sampleLoss {K N : ℕ} (g : ℝ → ℝ) (θ : NetWeights K N) (x : Fin N → ℝ) (y : ℝ) : ℝ :=
   (1 / 2 : ℝ) * (netOutput g θ x - y) ^ 2
@@ -191,24 +200,6 @@ theorem sgdStep_w {K M N : ℕ} (g g' : ℝ → ℝ) (p : SgdParams) (θStar : N
       θ.w k a - (p.ηw / Real.sqrt (N : ℝ)) * θ.v k * g' (localField (θ.w k) x) *
         sgdErr g θ θStar p.σ x ζ * x a := by rfl
 
-/-- Iterated one-pass SGD trajectory `θ^μ` starting at `θ₀` and applying sample `(x s, ζ s)` at
-step `s = 0, 1, ..., μ - 1`. -/
-def sgdIter {K M N : ℕ} (g g' : ℝ → ℝ) (p : SgdParams) (θStar : NetWeights M N)
-    (θ₀ : NetWeights K N) (x : ℕ → Fin N → ℝ) (ζ : ℕ → ℝ) : ℕ → NetWeights K N
-  | 0 => θ₀
-  | μ + 1 => sgdStep g g' p θStar (sgdIter g g' p θStar θ₀ x ζ μ) (x μ) (ζ μ)
-
-/-- Base case `sgdIter ... 0 = θ₀`. -/
-@[simp] theorem sgdIter_zero {K M N : ℕ} (g g' : ℝ → ℝ) (p : SgdParams) (θStar : NetWeights M N)
-    (θ₀ : NetWeights K N) (x : ℕ → Fin N → ℝ) (ζ : ℕ → ℝ) :
-    sgdIter g g' p θStar θ₀ x ζ 0 = θ₀ := by rfl
-
-/-- Step case of `sgdIter`. -/
-@[simp] theorem sgdIter_succ {K M N : ℕ} (g g' : ℝ → ℝ) (p : SgdParams) (θStar : NetWeights M N)
-    (θ₀ : NetWeights K N) (x : ℕ → Fin N → ℝ) (ζ : ℕ → ℝ) (μ : ℕ) :
-    sgdIter g g' p θStar θ₀ x ζ (μ + 1) =
-      sgdStep g g' p θStar (sgdIter g g' p θStar θ₀ x ζ μ) (x μ) (ζ μ) := by rfl
-
 /-- When `ηv = 0` (first-layer-only training, as in soft committee machines), `sgdStep` leaves the
 second-layer weights `v` unchanged. -/
 theorem sgdStep_v_of_etaV_zero {K M N : ℕ} (g g' : ℝ → ℝ) {p : SgdParams} (hp : p.ηv = 0)
@@ -217,8 +208,7 @@ theorem sgdStep_v_of_etaV_zero {K M N : ℕ} (g g' : ℝ → ℝ) {p : SgdParams
   ext k
   simp [sgdStep, hp]
 
-/-- Coordinate derivative of `sampleLoss` with respect to `v_k`, confirming that the `v`-update of
-`sgdStep` is exact gradient descent with learning rate `ηv / N`. -/
+/-- Coordinate derivative of `sampleLoss` with respect to `v_k`. -/
 theorem hasDerivAt_sampleLoss_v {K N : ℕ} (g : ℝ → ℝ) (θ : NetWeights K N)
     (x : Fin N → ℝ) (y : ℝ) (k : Fin K) :
     HasDerivAt (fun t : ℝ => sampleLoss g { v := Function.update θ.v k t, w := θ.w } x y)
@@ -243,8 +233,7 @@ theorem hasDerivAt_sampleLoss_v {K N : ℕ} (g : ℝ → ℝ) (θ : NetWeights K
   ring
 
 /-- Coordinate derivative of `sampleLoss` with respect to `w_{k,a}`, requiring differentiability of
-`g` only at the pre-activation `localField (θ.w k) x`, confirming that the `w`-update of `sgdStep`
-is exact gradient descent with learning rate `ηw`. -/
+`g` only at the pre-activation `localField (θ.w k) x`. -/
 theorem hasDerivAt_sampleLoss_w {K N : ℕ} {g g' : ℝ → ℝ} (θ : NetWeights K N)
     (x : Fin N → ℝ) (y : ℝ) (k : Fin K) (a : Fin N)
     (hg : HasDerivAt g (g' (localField (θ.w k) x)) (localField (θ.w k) x)) :
@@ -291,69 +280,48 @@ theorem hasDerivAt_sampleLoss_w {K N : ℕ} {g g' : ℝ → ℝ} (θ : NetWeight
   simp only [Function.update_eq_self, Nat.cast_ofNat, Nat.add_one_sub_one, pow_one]
   ring
 
-/-- Embedding of a student unit index `i : Fin K` into the joint local-field index `Fin (K + M)`. -/
-def studIdx {K : ℕ} (M : ℕ) (i : Fin K) : Fin (K + M) := i.castAdd M
+/-- The second-layer update in `sgdStep` is exact coordinate gradient descent on `sampleLoss` at
+`y = teacherLabel g θStar p.σ x ζ` with learning rate `p.ηv / N`. -/
+theorem sgdStep_v_eq_sub_rate_mul_deriv {K M N : ℕ} (g g' : ℝ → ℝ) (p : SgdParams)
+    (θStar : NetWeights M N) (θ : NetWeights K N) (x : Fin N → ℝ) (ζ : ℝ) (k : Fin K) :
+    (sgdStep g g' p θStar θ x ζ).v k =
+      θ.v k - (p.ηv / (N : ℝ)) *
+        deriv (fun t : ℝ => sampleLoss g { v := Function.update θ.v k t, w := θ.w } x
+          (teacherLabel g θStar p.σ x ζ)) (θ.v k) := by
+  rw [(hasDerivAt_sampleLoss_v g θ x (teacherLabel g θStar p.σ x ζ) k).deriv,
+    netOutput_sub_teacherLabel_eq_sgdErr, sgdStep_v]
+  ring
 
-/-- Defining equation of `studIdx`. -/
-theorem studIdx_def {K : ℕ} (M : ℕ) (i : Fin K) : studIdx M i = i.castAdd M := by rfl
+/-- The first-layer update in `sgdStep` is exact coordinate gradient descent on `sampleLoss` at
+`y = teacherLabel g θStar p.σ x ζ` with learning rate `p.ηw`, whenever `g` has derivative
+`g' (localField (θ.w k) x)` at `localField (θ.w k) x`. -/
+theorem sgdStep_w_eq_sub_rate_mul_deriv {K M N : ℕ} {g g' : ℝ → ℝ} (p : SgdParams)
+    (θStar : NetWeights M N) (θ : NetWeights K N) (x : Fin N → ℝ) (ζ : ℝ)
+    (k : Fin K) (a : Fin N)
+    (hg : HasDerivAt g (g' (localField (θ.w k) x)) (localField (θ.w k) x)) :
+    (sgdStep g g' p θStar θ x ζ).w k a =
+      θ.w k a - p.ηw *
+        deriv (fun t : ℝ => sampleLoss g
+          { v := θ.v, w := Function.update θ.w k (Function.update (θ.w k) a t) } x
+          (teacherLabel g θStar p.σ x ζ)) (θ.w k a) := by
+  rw [(hasDerivAt_sampleLoss_w θ x (teacherLabel g θStar p.σ x ζ) k a hg).deriv,
+    netOutput_sub_teacherLabel_eq_sgdErr, sgdStep_w]
+  ring
 
-/-- Embedding of a teacher unit index `n : Fin M` into the joint local-field index `Fin (K + M)`. -/
-def teachIdx (K : ℕ) {M : ℕ} (n : Fin M) : Fin (K + M) := n.natAdd K
-
-/-- Defining equation of `teachIdx`. -/
-theorem teachIdx_def (K : ℕ) {M : ℕ} (n : Fin M) : teachIdx K n = n.natAdd K := by rfl
-
-/-- Stacked `(K + M) × N` rescaled weight matrix with student rows `w_i / √N` and teacher rows
-`w*_n / √N`. -/
+/-- Stacked `(Fin K ⊕ Fin M) × Fin N` rescaled weight matrix with student rows `w_i / √N` and
+teacher rows `w*_n / √N`, constructed via `Matrix.fromRows`. -/
 def stackedWeightMat {K M N : ℕ} (θ : NetWeights K N) (θStar : NetWeights M N) :
-    Matrix (Fin (K + M)) (Fin N) ℝ :=
-  Matrix.of fun a j =>
-    Fin.addCases (motive := fun _ => ℝ)
-      (fun i => θ.w i j / Real.sqrt (N : ℝ))
-      (fun n => θStar.w n j / Real.sqrt (N : ℝ))
-      a
+    Matrix (Fin K ⊕ Fin M) (Fin N) ℝ :=
+  Matrix.fromRows
+    (Matrix.of fun i j => θ.w i j / Real.sqrt (N : ℝ))
+    (Matrix.of fun n j => θStar.w n j / Real.sqrt (N : ℝ))
 
-/-- Student row entry of `stackedWeightMat`. -/
-@[simp] theorem stackedWeightMat_stud {K M N : ℕ} (θ : NetWeights K N) (θStar : NetWeights M N)
-    (i : Fin K) (j : Fin N) :
-    stackedWeightMat θ θStar (studIdx M i) j = θ.w i j / Real.sqrt (N : ℝ) := by
-  simp [stackedWeightMat, studIdx]
-
-/-- Teacher row entry of `stackedWeightMat`. -/
-@[simp] theorem stackedWeightMat_teach {K M N : ℕ} (θ : NetWeights K N) (θStar : NetWeights M N)
-    (n : Fin M) (j : Fin N) :
-    stackedWeightMat θ θStar (teachIdx K n) j = θStar.w n j / Real.sqrt (N : ℝ) := by
-  simp [stackedWeightMat, teachIdx]
-
-/-- Joint local-field vector `(λ, ρ) ∈ ℝ^{K+M}` for input `x`. -/
-def localFieldVec {K M N : ℕ} (θ : NetWeights K N) (θStar : NetWeights M N)
-    (x : Fin N → ℝ) : Fin (K + M) → ℝ :=
-  Fin.addCases (motive := fun _ => ℝ)
-    (fun i => localField (θ.w i) x)
-    (fun n => localField (θStar.w n) x)
-
-/-- Student coordinate of `localFieldVec`. -/
-@[simp] theorem localFieldVec_stud {K M N : ℕ} (θ : NetWeights K N) (θStar : NetWeights M N)
-    (x : Fin N → ℝ) (i : Fin K) :
-    localFieldVec θ θStar x (studIdx M i) = localField (θ.w i) x := by
-  simp [localFieldVec, studIdx]
-
-/-- Teacher coordinate of `localFieldVec`. -/
-@[simp] theorem localFieldVec_teach {K M N : ℕ} (θ : NetWeights K N) (θStar : NetWeights M N)
-    (x : Fin N → ℝ) (n : Fin M) :
-    localFieldVec θ θStar x (teachIdx K n) = localField (θStar.w n) x := by
-  simp [localFieldVec, teachIdx]
-
-/-- `localFieldVec θ θ* x = stackedWeightMat θ θ* *ᵥ x`. -/
-theorem localFieldVec_eq_mulVec {K M N : ℕ} (θ : NetWeights K N) (θStar : NetWeights M N)
-    (x : Fin N → ℝ) :
-    localFieldVec θ θStar x = stackedWeightMat θ θStar *ᵥ x := by
-  ext a
-  refine Fin.addCases (fun i => ?_) (fun n => ?_) a
-  · simp [localFieldVec, stackedWeightMat, Matrix.mulVec, dotProduct, localField,
-      Finset.sum_div, div_mul_eq_mul_div]
-  · simp [localFieldVec, stackedWeightMat, Matrix.mulVec, dotProduct, localField,
-      Finset.sum_div, div_mul_eq_mul_div]
+/-- Defining equation of `stackedWeightMat`. -/
+theorem stackedWeightMat_def {K M N : ℕ} (θ : NetWeights K N) (θStar : NetWeights M N) :
+    stackedWeightMat θ θStar =
+      Matrix.fromRows
+        (Matrix.of fun i j => θ.w i j / Real.sqrt (N : ℝ))
+        (Matrix.of fun n j => θStar.w n j / Real.sqrt (N : ℝ)) := by rfl
 
 end TeacherStudentAndSGD
 
@@ -461,42 +429,23 @@ theorem norm_orderParams_le_iff {K M : ℕ} {m : OrderParams K M} {B : ℝ} (hB 
     · exact hvS n
     · exact hv i
 
-/-- Joint `(K + M) × (K + M)` block covariance matrix `C(m) = [[Q, R], [Rᵀ, T]]` of the student
-and teacher local fields `(λ, ρ)`. -/
-def opCov {K M : ℕ} (m : OrderParams K M) : Matrix (Fin (K + M)) (Fin (K + M)) ℝ :=
-  Matrix.of fun a b =>
-    Fin.addCases (motive := fun _ => ℝ)
-      (fun i => Fin.addCases (motive := fun _ => ℝ) (fun k => opQ m i k) (fun n => opR m i n) b)
-      (fun n => Fin.addCases (motive := fun _ => ℝ) (fun k => opR m k n) (fun l => opT m n l) b)
-      a
+/-- Joint `(Fin K ⊕ Fin M) × (Fin K ⊕ Fin M)` block covariance matrix
+`C(m) = [[Q, R], [Rᵀ, T]]` of the student and teacher local fields `(λ, ρ)`. -/
+def opCov {K M : ℕ} (m : OrderParams K M) : Matrix (Fin K ⊕ Fin M) (Fin K ⊕ Fin M) ℝ :=
+  Matrix.fromBlocks (opQ m) (opR m) (opR m)ᵀ (opT m)
 
-/-- Student-student block of `opCov`. -/
-@[simp] theorem opCov_stud_stud {K M : ℕ} (m : OrderParams K M) (i k : Fin K) :
-    opCov m (studIdx M i) (studIdx M k) = opQ m i k := by
-  simp [opCov, studIdx]
-
-/-- Student-teacher block of `opCov`. -/
-@[simp] theorem opCov_stud_teach {K M : ℕ} (m : OrderParams K M) (i : Fin K) (n : Fin M) :
-    opCov m (studIdx M i) (teachIdx K n) = opR m i n := by
-  simp [opCov, studIdx, teachIdx]
-
-/-- Teacher-student block of `opCov`. -/
-@[simp] theorem opCov_teach_stud {K M : ℕ} (m : OrderParams K M) (n : Fin M) (k : Fin K) :
-    opCov m (teachIdx K n) (studIdx M k) = opR m k n := by
-  simp [opCov, studIdx, teachIdx]
-
-/-- Teacher-teacher block of `opCov`. -/
-@[simp] theorem opCov_teach_teach {K M : ℕ} (m : OrderParams K M) (n l : Fin M) :
-    opCov m (teachIdx K n) (teachIdx K l) = opT m n l := by
-  simp [opCov, teachIdx]
+/-- Defining equation of `opCov`. -/
+theorem opCov_def {K M : ℕ} (m : OrderParams K M) :
+    opCov m = Matrix.fromBlocks (opQ m) (opR m) (opR m)ᵀ (opT m) := by rfl
 
 /-- `opCov` is linear: `opCov (a • m₁ + b • m₂) = a • opCov m₁ + b • opCov m₂`. -/
 theorem opCov_add_smul {K M : ℕ} (a b : ℝ) (m₁ m₂ : OrderParams K M) :
     opCov (a • m₁ + b • m₂) = a • opCov m₁ + b • opCov m₂ := by
-  ext i j
-  refine Fin.addCases (fun r => ?_) (fun r => ?_) i <;>
-    refine Fin.addCases (fun c => ?_) (fun c => ?_) j <;>
-    simp [opCov, opQ, opR, opT]
+  have hQ : opQ (a • m₁ + b • m₂) = a • opQ m₁ + b • opQ m₂ := rfl
+  have hR : opR (a • m₁ + b • m₂) = a • opR m₁ + b • opR m₂ := rfl
+  have hT : opT (a • m₁ + b • m₂) = a • opT m₁ + b • opT m₂ := rfl
+  rw [opCov_def, opCov_def, opCov_def, hQ, hR, hT, transpose_add, transpose_smul, transpose_smul,
+    fromBlocks_smul, fromBlocks_smul, fromBlocks_add]
 
 /-- `opCov 0 = 0`. -/
 @[simp] theorem opCov_zero (K M : ℕ) : opCov (0 : OrderParams K M) = 0 := by
@@ -504,14 +453,16 @@ theorem opCov_add_smul {K M : ℕ} (a b : ℝ) (m₁ m₂ : OrderParams K M) :
 
 /-- `opCov` is continuous in `m`. -/
 theorem continuous_opCov (K M : ℕ) : Continuous (opCov (K := K) (M := M)) := by
-  refine continuous_pi fun a => continuous_pi fun b => ?_
-  refine Fin.addCases (fun i => ?_) (fun n => ?_) a <;>
-    refine Fin.addCases (fun k => ?_) (fun l => ?_) b
-  · simpa [opCov, opQ] using continuous_apply (Sum.inr (Sum.inl (i, k)) : OrderIdx K M)
-  · simpa [opCov, opR] using continuous_apply (Sum.inl (i, l) : OrderIdx K M)
-  · simpa [opCov, opR] using continuous_apply (Sum.inl (k, n) : OrderIdx K M)
-  · simpa [opCov, opT] using
+  have hQ : Continuous (opQ (K := K) (M := M)) :=
+    continuous_pi fun i => continuous_pi fun k =>
+      continuous_apply (Sum.inr (Sum.inl (i, k)) : OrderIdx K M)
+  have hR : Continuous (opR (K := K) (M := M)) :=
+    continuous_pi fun i => continuous_pi fun n =>
+      continuous_apply (Sum.inl (i, n) : OrderIdx K M)
+  have hT : Continuous (opT (K := K) (M := M)) :=
+    continuous_pi fun n => continuous_pi fun l =>
       continuous_apply (Sum.inr (Sum.inr (Sum.inl (n, l))) : OrderIdx K M)
+  exact hQ.matrix_fromBlocks hR hR.matrix_transpose hT
 
 /-- Predicate asserting that `m : OrderParams K M` lies in the physical PSD cone
 `C(m) = [[Q, R], [Rᵀ, T]] ⪰ 0` (which in particular implies symmetry of `Q` and `T`). -/
@@ -530,27 +481,27 @@ theorem isValidOP_zero (K M : ℕ) : IsValidOP (0 : OrderParams K M) := by
 /-- Symmetry of `opQ m` for valid `m`. -/
 theorem IsValidOP.opQ_symm {K M : ℕ} {m : OrderParams K M} (hm : IsValidOP m) (i k : Fin K) :
     opQ m i k = opQ m k i := by
-  have h := congrFun (congrFun hm.isHermitian.eq (studIdx M k)) (studIdx M i)
-  simpa [Matrix.conjTranspose_apply] using h
+  have h := congrFun (congrFun hm.isHermitian.eq (Sum.inl k)) (Sum.inl i)
+  simpa [opCov_def, Matrix.conjTranspose_apply] using h
 
 /-- Symmetry of `opT m` for valid `m`. -/
 theorem IsValidOP.opT_symm {K M : ℕ} {m : OrderParams K M} (hm : IsValidOP m) (n l : Fin M) :
     opT m n l = opT m l n := by
-  have h := congrFun (congrFun hm.isHermitian.eq (teachIdx K l)) (teachIdx K n)
-  simpa [Matrix.conjTranspose_apply] using h
+  have h := congrFun (congrFun hm.isHermitian.eq (Sum.inr l)) (Sum.inr n)
+  simpa [opCov_def, Matrix.conjTranspose_apply] using h
 
 /-- Nonnegativity of `opQ m i i` for valid `m`. -/
 theorem IsValidOP.opQ_diag_nonneg {K M : ℕ} {m : OrderParams K M} (hm : IsValidOP m) (i : Fin K) :
     0 ≤ opQ m i i := by
-  simpa using hm.diag_nonneg (i := studIdx M i)
+  simpa [opCov_def] using hm.diag_nonneg (i := Sum.inl i)
 
 /-- Nonnegativity of `opT m n n` for valid `m`. -/
 theorem IsValidOP.opT_diag_nonneg {K M : ℕ} {m : OrderParams K M} (hm : IsValidOP m) (n : Fin M) :
     0 ≤ opT m n n := by
-  simpa using hm.diag_nonneg (i := teachIdx K n)
+  simpa [opCov_def] using hm.diag_nonneg (i := Sum.inr n)
 
 private lemma abs_opCov_le_sqrt_mul {K M : ℕ} {m : OrderParams K M} (hm : IsValidOP m)
-    (a b : Fin (K + M)) :
+    (a b : Fin K ⊕ Fin M) :
     |opCov m a b| ≤ Real.sqrt (opCov m a a * opCov m b b) := by
   have h := hm.norm_apply_le_sqrt_mul_sqrt a b
   rw [Real.norm_eq_abs, RCLike.re_to_real, RCLike.re_to_real,
@@ -560,18 +511,18 @@ private lemma abs_opCov_le_sqrt_mul {K M : ℕ} {m : OrderParams K M} (hm : IsVa
 /-- Cauchy–Schwarz bound on `opQ m i k` for valid `m`. -/
 theorem IsValidOP.abs_opQ_le {K M : ℕ} {m : OrderParams K M} (hm : IsValidOP m) (i k : Fin K) :
     |opQ m i k| ≤ Real.sqrt (opQ m i i * opQ m k k) := by
-  simpa using abs_opCov_le_sqrt_mul hm (studIdx M i) (studIdx M k)
+  simpa [opCov_def] using abs_opCov_le_sqrt_mul hm (Sum.inl i) (Sum.inl k)
 
 /-- Cauchy–Schwarz bound on `opR m i n` for valid `m`. -/
 theorem IsValidOP.abs_opR_le {K M : ℕ} {m : OrderParams K M} (hm : IsValidOP m)
     (i : Fin K) (n : Fin M) :
     |opR m i n| ≤ Real.sqrt (opQ m i i * opT m n n) := by
-  simpa using abs_opCov_le_sqrt_mul hm (studIdx M i) (teachIdx K n)
+  simpa [opCov_def] using abs_opCov_le_sqrt_mul hm (Sum.inl i) (Sum.inr n)
 
 /-- Cauchy–Schwarz bound on `opT m n l` for valid `m`. -/
 theorem IsValidOP.abs_opT_le {K M : ℕ} {m : OrderParams K M} (hm : IsValidOP m) (n l : Fin M) :
     |opT m n l| ≤ Real.sqrt (opT m n n * opT m l l) := by
-  simpa using abs_opCov_le_sqrt_mul hm (teachIdx K n) (teachIdx K l)
+  simpa [opCov_def] using abs_opCov_le_sqrt_mul hm (Sum.inr n) (Sum.inr l)
 
 /-- For a valid `m`, `‖m‖` is controlled purely by the diagonals of `Q, T` and `v*, v`. -/
 theorem IsValidOP.norm_le_of_diag {K M : ℕ} {m : OrderParams K M} (hm : IsValidOP m)
@@ -645,12 +596,10 @@ theorem opCov_orderParamsOf_eq_mul_transpose {K M N : ℕ}
     stackedWeightMat θ θStar * (stackedWeightMat θ θStar)ᵀ = opCov (orderParamsOf θ θStar) := by
   have hsq : Real.sqrt (N : ℝ) * Real.sqrt (N : ℝ) = (N : ℝ) :=
     Real.mul_self_sqrt (Nat.cast_nonneg N)
-  ext a b
-  refine Fin.addCases (fun i => ?_) (fun n => ?_) a <;>
-    refine Fin.addCases (fun k => ?_) (fun l => ?_) b <;>
-    simp only [Matrix.mul_apply, Matrix.transpose_apply, stackedWeightMat, Matrix.of_apply,
-      Fin.addCases_left, Fin.addCases_right, opCov, opQ_orderParamsOf, opR_orderParamsOf,
-      opT_orderParamsOf, dotProduct, Finset.sum_div, div_mul_div_comm, hsq]
+  rw [stackedWeightMat_def, transpose_fromRows, fromRows_mul_fromCols, opCov_def]
+  congr 1 <;> ext i k <;>
+    simp only [Matrix.mul_apply, Matrix.transpose_apply, Matrix.of_apply, opQ_orderParamsOf,
+      opR_orderParamsOf, opT_orderParamsOf, dotProduct, Finset.sum_div, div_mul_div_comm, hsq]
   exact Finset.sum_congr rfl fun j _ => by ring
 
 /-- `orderParamsOf θ θ*` is always a valid (PSD) order parameter, for all `K, M, N : ℕ`. -/
@@ -666,60 +615,49 @@ realized as `orderParamsOf θ θ*` for some `θ : NetWeights K N` and `θ* : Net
 theorem exists_weights_of_isValidOP {K M N : ℕ} (hKM : K + M ≤ N)
     {m : OrderParams K M} (hm : IsValidOP m) :
     ∃ (θ : NetWeights K N) (θStar : NetWeights M N), orderParamsOf θ θStar = m := by
-  rcases Nat.eq_zero_or_pos N with rfl | hN
-  · have hK : K = 0 := by omega
-    have hM : M = 0 := by omega
-    subst hK
-    subst hM
-    refine ⟨⟨Fin.elim0, Fin.elim0⟩, ⟨Fin.elim0, Fin.elim0⟩, ?_⟩
-    refine orderParams_ext ?_ ?_ ?_ ?_ ?_
-    · exact Matrix.ext fun i => i.elim0
-    · exact Matrix.ext fun i => i.elim0
-    · exact Matrix.ext fun n => n.elim0
-    · exact funext fun n => n.elim0
-    · exact funext fun i => i.elim0
-  · obtain ⟨u, hu⟩ := hm.exists_gram_vectors (Equiv.refl (Fin (K + M)))
-    let pad : Fin (K + M) → Fin N → ℝ := fun a j =>
-      if hj : j.val < K + M then Real.sqrt (N : ℝ) * u a ⟨j.val, hj⟩ else 0
+  obtain ⟨u, hu⟩ := hm.exists_gram_vectors finSumFinEquiv
+  let pad : Fin K ⊕ Fin M → Fin N → ℝ := fun a j =>
+    if hj : j.val < K + M then Real.sqrt (N : ℝ) * u a ⟨j.val, hj⟩ else 0
+  have hdot : ∀ a b : Fin K ⊕ Fin M, (pad a ⬝ᵥ pad b) / (N : ℝ) = opCov m a b := by
+    intro a b
+    have hN : 0 < N := lt_of_le_of_lt (Nat.zero_le _) (lt_of_lt_of_le (finSumFinEquiv a).isLt hKM)
     have hNpos : (0 : ℝ) < (N : ℝ) := Nat.cast_pos.mpr hN
-    have hdot : ∀ a b : Fin (K + M), (pad a ⬝ᵥ pad b) / (N : ℝ) = opCov m a b := by
-      intro a b
-      have hsum : ∑ j : Fin N, pad a j * pad b j =
-          ∑ r : Fin (K + M), (N : ℝ) * (u a r * u b r) := by
-        rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun j : Fin N => j.val < K + M)]
-        have hrest : ∑ j ∈ Finset.univ.filter (fun j : Fin N => ¬ j.val < K + M),
-            pad a j * pad b j = 0 :=
-          Finset.sum_eq_zero fun j hj => by simp [pad, (Finset.mem_filter.mp hj).2]
-        rw [hrest, add_zero]
-        refine Finset.sum_bij (fun j hj => (⟨j.val, (Finset.mem_filter.mp hj).2⟩ : Fin (K + M)))
-          (fun _ _ => Finset.mem_univ _) ?_ ?_ ?_
-        · intro j₁ _ j₂ _ h
-          exact Fin.ext (Fin.mk.inj h)
-        · intro r _
-          exact ⟨⟨r.val, lt_of_lt_of_le r.isLt hKM⟩,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, r.isLt⟩, rfl⟩
-        · intro j hj
-          have hjl : j.val < K + M := (Finset.mem_filter.mp hj).2
-          simp only [pad, hjl, ↓reduceDIte]
-          have hsq : Real.sqrt (N : ℝ) * Real.sqrt (N : ℝ) = (N : ℝ) :=
-            Real.mul_self_sqrt hNpos.le
-          calc Real.sqrt (N : ℝ) * u a ⟨j.val, hjl⟩ * (Real.sqrt (N : ℝ) * u b ⟨j.val, hjl⟩)
-              = (Real.sqrt (N : ℝ) * Real.sqrt (N : ℝ)) *
-                  (u a ⟨j.val, hjl⟩ * u b ⟨j.val, hjl⟩) := by ring
-            _ = (N : ℝ) * (u a ⟨j.val, hjl⟩ * u b ⟨j.val, hjl⟩) := by rw [hsq]
-      change (∑ j : Fin N, pad a j * pad b j) / (N : ℝ) = opCov m a b
-      rw [hsum, ← Finset.mul_sum, mul_div_cancel_left₀ _ hNpos.ne']
-      have hab := hu a b
-      rw [EuclideanSpace.inner_eq_star_dotProduct] at hab
-      simpa [dotProduct, star_trivial, mul_comm] using hab
-    refine ⟨⟨opV m, fun i => pad (studIdx M i)⟩, ⟨opVStar m, fun n => pad (teachIdx K n)⟩, ?_⟩
-    refine orderParams_ext ?_ ?_ ?_ rfl rfl
-    · ext i n
-      simpa using hdot (studIdx M i) (teachIdx K n)
-    · ext i k
-      simpa using hdot (studIdx M i) (studIdx M k)
-    · ext n l
-      simpa using hdot (teachIdx K n) (teachIdx K l)
+    have hsum : ∑ j : Fin N, pad a j * pad b j =
+        ∑ r : Fin (K + M), (N : ℝ) * (u a r * u b r) := by
+      rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun j : Fin N => j.val < K + M)]
+      have hrest : ∑ j ∈ Finset.univ.filter (fun j : Fin N => ¬ j.val < K + M),
+          pad a j * pad b j = 0 :=
+        Finset.sum_eq_zero fun j hj => by simp [pad, (Finset.mem_filter.mp hj).2]
+      rw [hrest, add_zero]
+      refine Finset.sum_bij (fun j hj => (⟨j.val, (Finset.mem_filter.mp hj).2⟩ : Fin (K + M)))
+        (fun _ _ => Finset.mem_univ _) ?_ ?_ ?_
+      · intro j₁ _ j₂ _ h
+        exact Fin.ext (Fin.mk.inj h)
+      · intro r _
+        exact ⟨⟨r.val, lt_of_lt_of_le r.isLt hKM⟩,
+          Finset.mem_filter.mpr ⟨Finset.mem_univ _, r.isLt⟩, rfl⟩
+      · intro j hj
+        have hjl : j.val < K + M := (Finset.mem_filter.mp hj).2
+        simp only [pad, hjl, ↓reduceDIte]
+        have hsq : Real.sqrt (N : ℝ) * Real.sqrt (N : ℝ) = (N : ℝ) :=
+          Real.mul_self_sqrt hNpos.le
+        calc Real.sqrt (N : ℝ) * u a ⟨j.val, hjl⟩ * (Real.sqrt (N : ℝ) * u b ⟨j.val, hjl⟩)
+            = (Real.sqrt (N : ℝ) * Real.sqrt (N : ℝ)) *
+                (u a ⟨j.val, hjl⟩ * u b ⟨j.val, hjl⟩) := by ring
+          _ = (N : ℝ) * (u a ⟨j.val, hjl⟩ * u b ⟨j.val, hjl⟩) := by rw [hsq]
+    change (∑ j : Fin N, pad a j * pad b j) / (N : ℝ) = opCov m a b
+    rw [hsum, ← Finset.mul_sum, mul_div_cancel_left₀ _ hNpos.ne']
+    have hab := hu a b
+    rw [EuclideanSpace.inner_eq_star_dotProduct] at hab
+    simpa [dotProduct, star_trivial, mul_comm] using hab
+  refine ⟨⟨opV m, fun i => pad (Sum.inl i)⟩, ⟨opVStar m, fun n => pad (Sum.inr n)⟩, ?_⟩
+  refine orderParams_ext ?_ ?_ ?_ rfl rfl
+  · ext i n
+    simpa [opCov_def] using hdot (Sum.inl i) (Sum.inr n)
+  · ext i k
+    simpa [opCov_def] using hdot (Sum.inl i) (Sum.inl k)
+  · ext n l
+    simpa [opCov_def] using hdot (Sum.inr n) (Sum.inr l)
 
 /-- Exact algebraic one-step update of the teacher-student overlap `R` under `sgdStep`. -/
 theorem opR_orderParamsOf_sgdStep {K M N : ℕ} (g g' : ℝ → ℝ) (p : SgdParams)
@@ -784,7 +722,8 @@ theorem opQ_orderParamsOf_sgdStep {K M N : ℕ} (g g' : ℝ → ℝ) (p : SgdPar
 /-- The teacher-teacher overlap `T` is invariant under `sgdStep`. -/
 @[simp] theorem opT_orderParamsOf_sgdStep {K M N : ℕ} (g g' : ℝ → ℝ) (p : SgdParams)
     (θStar : NetWeights M N) (θ : NetWeights K N) (x : Fin N → ℝ) (ζ : ℝ) :
-    opT (orderParamsOf (sgdStep g g' p θStar θ x ζ) θStar) = opT (orderParamsOf θ θStar) := by rfl
+    opT (orderParamsOf (sgdStep g g' p θStar θ x ζ) θStar) =
+      opT (orderParamsOf θ θStar) := by rfl
 
 /-- The teacher readout weights `v*` are invariant under `sgdStep`. -/
 theorem opVStar_orderParamsOf_sgdStep {K M N : ℕ} (g g' : ℝ → ℝ) (p : SgdParams)
@@ -801,21 +740,19 @@ theorem opV_orderParamsOf_sgdStep {K M N : ℕ} (g g' : ℝ → ℝ) (p : SgdPar
   simp only [opV_orderParamsOf, sgdStep]
   ring
 
-/-- Non-vacuity witness: for `K = M = 1` and `N = 2`, the identity covariance state
-`m = (0, 1, 1, 1, 1)` satisfies `IsValidOP m` and admits an explicit microscopic realization
+/-- Non-vacuity witness: for `K = M = 1` and `N = 2`, the concrete identity covariance state
+`m = (0, 1, 1, 1, 1)` satisfies `IsValidOP m` and admits a microscopic realization
 `orderParamsOf θ θ* = m`. -/
 private example :
-    ∃ (m : OrderParams 1 1) (θ : NetWeights 1 2) (θStar : NetWeights 1 2),
-      IsValidOP m ∧ orderParamsOf θ θStar = m := by
-  let m : OrderParams 1 1 := mkOrderParams 0 1 1 (fun _ => 1) (fun _ => 1)
-  have hcov : opCov m = (1 : Matrix (Fin (1 + 1)) (Fin (1 + 1)) ℝ) := by
-    ext a b
-    fin_cases a <;> fin_cases b <;> simp [m, opCov, Fin.addCases]
+    let m : OrderParams 1 1 := mkOrderParams 0 1 1 (fun _ => 1) (fun _ => 1)
+    IsValidOP m ∧ ∃ (θ : NetWeights 1 2) (θStar : NetWeights 1 2), orderParamsOf θ θStar = m := by
+  intro m
+  have hcov : opCov m = (1 : Matrix (Fin 1 ⊕ Fin 1) (Fin 1 ⊕ Fin 1) ℝ) := by
+    rw [opCov_def, opQ_mk, opR_mk, opT_mk, transpose_zero, ← fromBlocks_one]
   have hm : IsValidOP m := by
     rw [IsValidOP, hcov]
     exact Matrix.PosSemidef.one
-  obtain ⟨θ, θStar, hθ⟩ := exists_weights_of_isValidOP (N := 2) (by omega) hm
-  exact ⟨m, θ, θStar, hm, hθ⟩
+  exact ⟨hm, exists_weights_of_isValidOP (N := 2) (by omega) hm⟩
 
 end MicroscopicAndUpdates
 
