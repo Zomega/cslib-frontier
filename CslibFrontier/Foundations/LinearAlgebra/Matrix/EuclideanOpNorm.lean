@@ -297,35 +297,15 @@ theorem l2_opNorm_vecMulVec {m n : Type*} [Fintype m] [Fintype n] [DecidableEq n
         ‖(WithLp.toLp 2 v : EuclideanSpace ℝ n)‖ := by
   set uE : EuclideanSpace ℝ m := WithLp.toLp 2 u
   set vE : EuclideanSpace ℝ n := WithLp.toLp 2 v
-  have hmulVec (x : EuclideanSpace ℝ n) :
-      (WithLp.toLp 2 (_root_.Matrix.mulVec (_root_.Matrix.vecMulVec u v) x.ofLp) :
-        EuclideanSpace ℝ m) = (inner ℝ vE x) • uE := by
-    apply WithLp.ofLp_injective
-    ext i
-    simp [_root_.Matrix.vecMulVec_mulVec, EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm,
-      smul_eq_mul, mul_comm, uE, vE]
-  refine le_antisymm ?_ ?_
-  · rw [_root_.Matrix.l2_opNorm_def]
-    refine ContinuousLinearMap.opNorm_le_bound _ (mul_nonneg (norm_nonneg _) (norm_nonneg _))
-      fun x => ?_
-    change ‖(WithLp.toLp 2 (_root_.Matrix.mulVec (_root_.Matrix.vecMulVec u v) x.ofLp) :
-      EuclideanSpace ℝ m)‖ ≤ _
-    rw [hmulVec, norm_smul, Real.norm_eq_abs]
-    calc |inner ℝ vE x| * ‖uE‖
-        ≤ (‖vE‖ * ‖x‖) * ‖uE‖ :=
-          mul_le_mul_of_nonneg_right (abs_real_inner_le_norm vE x) (norm_nonneg _)
-      _ = ‖uE‖ * ‖vE‖ * ‖x‖ := by ring
-  · by_cases hv : ‖vE‖ = 0
-    · rw [hv, mul_zero]
-      exact norm_nonneg _
-    · have hv_pos : 0 < ‖vE‖ := lt_of_le_of_ne (norm_nonneg _) (Ne.symm hv)
-      have hle := _root_.Matrix.l2_opNorm_mulVec (_root_.Matrix.vecMulVec u v) vE
-      rw [hmulVec, real_inner_self_eq_norm_sq, norm_smul,
-        Real.norm_of_nonneg (sq_nonneg _)] at hle
-      have hmul_le : ‖vE‖ * (‖uE‖ * ‖vE‖) ≤ ‖vE‖ * ‖_root_.Matrix.vecMulVec u v‖ := by
-        calc ‖vE‖ * (‖uE‖ * ‖vE‖) = ‖vE‖ ^ 2 * ‖uE‖ := by ring
-          _ ≤ ‖_root_.Matrix.vecMulVec u v‖ * ‖vE‖ := hle
-          _ = ‖vE‖ * ‖_root_.Matrix.vecMulVec u v‖ := mul_comm _ _
-      exact le_of_mul_le_mul_left hmul_le hv_pos
+  have hclm :
+      (_root_.Matrix.toEuclideanLin ≪≫ₗ LinearMap.toContinuousLinearMap)
+          (_root_.Matrix.vecMulVec u v) =
+        InnerProductSpace.rankOne ℝ uE vE := by
+    ext x i
+    change (_root_.Matrix.mulVec (_root_.Matrix.vecMulVec u v) x.ofLp) i =
+      (InnerProductSpace.rankOne ℝ uE vE x).ofLp i
+    simp [InnerProductSpace.rankOne_apply, _root_.Matrix.vecMulVec_mulVec,
+      EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm, smul_eq_mul, mul_comm, uE, vE]
+  rw [_root_.Matrix.l2_opNorm_def, hclm, InnerProductSpace.norm_rankOne]
 
 end Cslib.ForMathlib.Matrix

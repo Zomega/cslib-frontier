@@ -16,8 +16,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import Mathlib.Analysis.Matrix.Spectrum
-import Mathlib.LinearAlgebra.Matrix.Charpoly.LinearMap
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -276,39 +274,29 @@ theorem centeringMat_one_eq_zero : centeringMat 1 = 0 := by
   fin_cases j
   simp [centeringMat_def]
 
-theorem l2_opNorm_centeringMat_le_one (n : ℕ) : ‖centeringMat n‖ ≤ 1 := by
-  have hsq : ‖centeringMat n‖ * ‖centeringMat n‖ = ‖centeringMat n‖ := by
-    rw [← CStarRing.norm_star_mul_self]
-    have hstar : star (centeringMat n) = centeringMat n := (isHermitian_centeringMat n).eq
-    rw [hstar, centeringMat_mul_self]
-  nlinarith [norm_nonneg (centeringMat n)]
+private theorem isStarProjection_centeringMat (n : ℕ) : IsStarProjection (centeringMat n) :=
+  ⟨centeringMat_mul_self n, (isHermitian_centeringMat n).eq⟩
+
+theorem l2_opNorm_centeringMat_le_one (n : ℕ) : ‖centeringMat n‖ ≤ 1 :=
+  (isStarProjection_centeringMat n).norm_le
 
 /-- `‖centeringMat n‖ = 1` if and only if `2 ≤ n` (at `n = 0` and `n = 1`, `centeringMat n = 0`). -/
 theorem l2_opNorm_centeringMat_eq_one_iff (n : ℕ) : ‖centeringMat n‖ = 1 ↔ 2 ≤ n := by
+  rw [(isStarProjection_centeringMat n).norm_eq_one_iff]
   constructor
-  · intro h
+  · intro hne
     by_contra hlt
     have hcases : n = 0 ∨ n = 1 := by omega
     rcases hcases with rfl | rfl
-    · have h0 : centeringMat 0 = 0 := Subsingleton.elim _ _
-      rw [h0, norm_zero] at h
-      exact zero_ne_one h
-    · rw [centeringMat_one_eq_zero, norm_zero] at h
-      exact zero_ne_one h
-  · intro hn
-    refine le_antisymm (l2_opNorm_centeringMat_le_one n) ?_
-    have hne : centeringMat n ≠ 0 := by
-      intro h0
-      have h01 := congrFun (congrFun h0 ⟨0, by omega⟩) ⟨1, by omega⟩
-      have hij : (⟨0, by omega⟩ : Fin n) ≠ ⟨1, by omega⟩ := by simp
-      simp only [centeringMat_def, Matrix.sub_apply, Matrix.one_apply_ne hij, Matrix.smul_apply,
-        onesMat_apply, smul_eq_mul, mul_one, zero_sub, Matrix.zero_apply, neg_eq_zero,
-        inv_eq_zero, Nat.cast_eq_zero] at h01
-      omega
-    have hpos : 0 < ‖centeringMat n‖ := norm_pos_iff.mpr hne
-    have hmul : ‖centeringMat n‖ ≤ ‖centeringMat n‖ * ‖centeringMat n‖ := by
-      simpa only [centeringMat_mul_self] using norm_mul_le (centeringMat n) (centeringMat n)
-    nlinarith
+    · exact hne (Subsingleton.elim _ _)
+    · exact hne centeringMat_one_eq_zero
+  · intro hn h0
+    have h01 := congrFun (congrFun h0 ⟨0, by omega⟩) ⟨1, by omega⟩
+    have hij : (⟨0, by omega⟩ : Fin n) ≠ ⟨1, by omega⟩ := by simp
+    simp only [centeringMat_def, Matrix.sub_apply, Matrix.one_apply_ne hij, Matrix.smul_apply,
+      onesMat_apply, smul_eq_mul, mul_one, zero_sub, Matrix.zero_apply, neg_eq_zero,
+      inv_eq_zero, Nat.cast_eq_zero] at h01
+    omega
 
 private theorem l2_opNorm_centeringMat_pow_le_one (n a : ℕ) : ‖centeringMat n ^ a‖ ≤ 1 := by
   cases a with
