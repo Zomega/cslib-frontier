@@ -343,37 +343,41 @@ theorem cbpModeErr_le_of_eig_ge {M : ℕ} {η : Fin M → ℝ} {reg P : ℝ}
 
 /-- Monotonicity of predicted modewise learnability in `n` (strict when `λ_i > 0`). -/
 theorem eigenModeLrn_mono_n {M : ℕ} {lam : Fin M → ℝ} {δ n₁ n₂ : ℝ}
-    (hv₁ : EigenValid lam δ n₁) (hv₂ : EigenValid lam δ n₂) (hlt : n₁ < n₂) (i : Fin M) :
+    (hn₁ : 0 < n₁) (hv₂ : EigenValid lam δ n₂) (hlt : n₁ < n₂) (i : Fin M) :
     eigenModeLrn lam δ n₁ i ≤ eigenModeLrn lam δ n₂ i ∧
       (0 < lam i → eigenModeLrn lam δ n₁ i < eigenModeLrn lam δ n₂ i) := by
+  have hv₁ : EigenValid lam δ n₁ :=
+    ⟨hv₂.nonneg, hn₁, hv₂.ridge_or_underdetermined.imp id fun ⟨hδ, hlt₂⟩ => ⟨hδ, hlt.trans hlt₂⟩⟩
   have hκ_lt : eigenKappa lam δ n₂ < eigenKappa lam δ n₁ := eigenKappa_lt_of_n_gt hv₁ hv₂ hlt
   have hd₂ : 0 < lam i + eigenKappa lam δ n₂ :=
-    add_pos_of_nonneg_of_pos (hv₁.nonneg i) (eigenKappa_pos hv₂)
+    add_pos_of_nonneg_of_pos (hv₂.nonneg i) (eigenKappa_pos hv₂)
   rw [eigenModeLrn_def, eigenModeLrn_def]
-  refine ⟨div_le_div_of_nonneg_left (hv₁.nonneg i) hd₂ (by linarith), fun hi =>
+  refine ⟨div_le_div_of_nonneg_left (hv₂.nonneg i) hd₂ (by linarith), fun hi =>
     div_lt_div_of_pos_left hi hd₂ (by linarith)⟩
 
 /-- **Bias monotonicity in sample count `P`** ([CanatarBordelonPehlevan2021, Results]):
 `cbpBias` is nonincreasing in `P`, and strictly decreasing when some mode has `η_ρ > 0` and
 `w̄_ρ ≠ 0`. -/
 theorem cbpBias_anti_P {M : ℕ} {η : Fin M → ℝ} {reg P₁ P₂ : ℝ}
-    (hv₁ : EigenValid η reg P₁) (hv₂ : EigenValid η reg P₂) (hlt : P₁ < P₂)
+    (hP₁ : 0 < P₁) (hv₂ : EigenValid η reg P₂) (hlt : P₁ < P₂)
     (wbar : Fin M → ℝ) :
     cbpBias η reg P₂ wbar ≤ cbpBias η reg P₁ wbar ∧
       ((∃ ρ : Fin M, 0 < η ρ ∧ wbar ρ ≠ 0) →
         cbpBias η reg P₂ wbar < cbpBias η reg P₁ wbar) := by
+  have hv₁ : EigenValid η reg P₁ :=
+    ⟨hv₂.nonneg, hP₁, hv₂.ridge_or_underdetermined.imp id fun ⟨hδ, hlt₂⟩ => ⟨hδ, hlt.trans hlt₂⟩⟩
   have hb₁ := (cbpGenErr_eq_eigenTestMSE_sub_sq hv₁ wbar 0).2.2.1
   have hb₂ := (cbpGenErr_eq_eigenTestMSE_sub_sq hv₂ wbar 0).2.2.1
   rw [hb₁, hb₂]
   have hterm_le : ∀ ρ : Fin M,
       (1 - eigenModeLrn η reg P₂ ρ) ^ 2 * (√(η ρ) * wbar ρ) ^ 2 ≤
         (1 - eigenModeLrn η reg P₁ ρ) ^ 2 * (√(η ρ) * wbar ρ) ^ 2 := fun ρ => by
-    have hL := (eigenModeLrn_mono_n hv₁ hv₂ hlt ρ).1
+    have hL := (eigenModeLrn_mono_n hP₁ hv₂ hlt ρ).1
     have h2 : 0 ≤ 1 - eigenModeLrn η reg P₂ ρ := (sub_pos.mpr (eigenModeLrn_bounds hv₂ ρ).2.1).le
     exact mul_le_mul_of_nonneg_right (pow_le_pow_left₀ h2 (by linarith) 2) (sq_nonneg _)
   refine ⟨Finset.sum_le_sum fun ρ _ => hterm_le ρ, fun ⟨ρ₀, hη₀, hw₀⟩ => ?_⟩
   refine Finset.sum_lt_sum (fun ρ _ => hterm_le ρ) ⟨ρ₀, Finset.mem_univ ρ₀, ?_⟩
-  have hL_lt := (eigenModeLrn_mono_n hv₁ hv₂ hlt ρ₀).2 hη₀
+  have hL_lt := (eigenModeLrn_mono_n hP₁ hv₂ hlt ρ₀).2 hη₀
   have h2 : 0 < 1 - eigenModeLrn η reg P₂ ρ₀ := sub_pos.mpr (eigenModeLrn_bounds hv₂ ρ₀).2.1
   have hsq_pos : 0 < (√(η ρ₀) * wbar ρ₀) ^ 2 :=
     sq_pos_of_ne_zero (mul_ne_zero (Real.sqrt_pos.mpr hη₀).ne' hw₀)
