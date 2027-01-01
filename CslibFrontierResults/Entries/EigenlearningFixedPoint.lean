@@ -46,7 +46,8 @@ register_result "eigenlearning-kappa-bounds" where
     `EigenValid lam δ n` (`δ > 0`, or `δ = 0` and `n < #{i | λ_i > 0}`). Proves unconditional \
     existence and uniqueness of `κ > 0` solving `∑_i λ_i / (λ_i + κ) + δ / κ = n`, exact \
     equivalence with the Canatar–Bordelon–Pehlevan rescaled variable `κ_CBP = P * κ` and \
-    `γ ∈ [0, 1)` (`cbpGamma_eq_cbp_form`), the rational overfitting expression \
+    `γ ∈ [0, 1)` (`cbpGamma_bounds`, with the explicit CBP `γ` formula in \
+    `cbpGamma_eq_cbp_form`), the rational overfitting expression \
     `e_0 = n / (n - ∑_i L_i²) = 1 / (1 - γ)` in Eq. (8) (excluding Eq. (8)'s derivative equality \
     `n * ∂κ/∂δ`), strict monotonicity in `n` and `δ`, the ridge lower bound `δ / n ≤ κ`, the \
     spectral tail upper bound `κ ≤ (δ + ∑_{i ≥ ℓ} λ_i) / (n - ℓ)` for `ℓ < n`, and the mode \
