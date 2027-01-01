@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.Real.Sqrt
+public import Mathlib.Topology.Instances.Real.Lemmas
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Order.Interval.Finset.Fin
 import Mathlib.Tactic.FieldSimp
@@ -78,8 +78,9 @@ and task-model alignment live in the upper layer built on top of this module.
   networks*][CanatarBordelonPehlevan2021], Eq. (4).
 * [J. B. Simon, M. Dickens, D. Karkada, M. R. DeWeese, *The Eigenlearning Framework: A
   Conservation Law Perspective on Kernel Regression and Wide Neural
-  Networks*][SimonDickensKarkadaDeWeese2023], Section 4.1 (Eqs. (6)–(8)) and Appendix I
-  (Lemma I.1).
+  Networks*][SimonDickensKarkadaDeWeese2023], Section 4.1 (Eqs. (6)–(7) and the rational expression
+  in Eq. (8); the derivative identity `n * ∂κ/∂δ` in Eq. (8) is outside this module) and
+  Appendix I (Lemma I.1(b)–(d)).
 -/
 
 public noncomputable section
@@ -132,7 +133,7 @@ def eigenKappa {M : ℕ} (lam : Fin M → ℝ) (δ n : ℝ) : ℝ :=
   open Classical in if h : ∃ κ : ℝ, 0 < κ ∧ eigenBudget lam δ κ = n then h.choose else 0
 
 /-- Defining equation of `eigenKappa`. -/
-theorem eigenKappa_def {M : ℕ} (lam : Fin M → ℝ) (δ n : ℝ) :
+private theorem eigenKappa_def {M : ℕ} (lam : Fin M → ℝ) (δ n : ℝ) :
     eigenKappa lam δ n =
       (open Classical in
         if h : ∃ κ : ℝ, 0 < κ ∧ eigenBudget lam δ κ = n then h.choose else 0) := by
@@ -170,7 +171,7 @@ theorem cbpGamma_def {M : ℕ} (lam : Fin M → ℝ) (δ n : ℝ) :
   rw [cbpGamma]
 
 /-- Overfitting coefficient `e_0 = n / (n - ∑_i L_i²) = 1 / (1 - γ)`
-([SimonDickensKarkadaDeWeese2023, Section 4.1, Eq. (8)]). -/
+(rational expression in [SimonDickensKarkadaDeWeese2023, Section 4.1, Eq. (8)]). -/
 def eigenOverfit {M : ℕ} (lam : Fin M → ℝ) (δ n : ℝ) : ℝ :=
   n / (n - ∑ i : Fin M, (eigenModeLrn lam δ n i) ^ 2)
 
@@ -344,11 +345,8 @@ theorem eigenKappa_existsUnique {M : ℕ} {lam : Fin M → ℝ} {δ n : ℝ}
   have hcont : ContinuousOn (eigenBudget lam δ) (Icc a b) :=
     (eigenBudget_continuousOn hlam δ).mono fun x hx => lt_of_lt_of_le ha hx.1
   obtain ⟨κ, hκ_mem, hκ_eq⟩ := intermediate_value_Icc' hab hcont ⟨hbn, hna⟩
-  refine ⟨κ, ⟨lt_of_lt_of_le ha hκ_mem.1, hκ_eq⟩, fun κ' ⟨hκ'p, hκ'eq⟩ => ?_⟩
-  by_contra hne
-  rcases lt_or_gt_of_ne hne with h1 | h2
-  · exact (hanti hκ'p (lt_of_lt_of_le ha hκ_mem.1) h1).ne (hκ'eq.trans hκ_eq.symm).symm
-  · exact (hanti (lt_of_lt_of_le ha hκ_mem.1) hκ'p h2).ne (hκ_eq.trans hκ'eq.symm).symm
+  exact ⟨κ, ⟨lt_of_lt_of_le ha hκ_mem.1, hκ_eq⟩, fun κ' ⟨hκ'p, hκ'eq⟩ =>
+    hanti.injOn hκ'p (lt_of_lt_of_le ha hκ_mem.1) (hκ'eq.trans hκ_eq.symm)⟩
 
 /-- Positivity of `eigenKappa` under `EigenValid`. -/
 theorem eigenKappa_pos {M : ℕ} {lam : Fin M → ℝ} {δ n : ℝ} (hv : EigenValid lam δ n) :
@@ -626,14 +624,9 @@ theorem eigenKappa_le_tail {M : ℕ} {lam : Fin M → ℝ} {δ n : ℝ}
       (∑ i ∈ S_hi, lam i / (lam i + κ)) + ∑ i ∈ S_lo, lam i / (lam i + κ) :=
     (Finset.sum_filter_add_sum_filter_not _ _ _).symm
   have hlo_card : S_lo.card ≤ ℓ := by
-    have hinj : (S_lo.image Fin.val) ⊆ Finset.range ℓ := by
-      intro k hk
-      obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hk
-      exact Finset.mem_range.mpr (not_le.mp (Finset.mem_filter.mp hi).2)
-    calc S_lo.card = (S_lo.image Fin.val).card :=
-          (Finset.card_image_of_injective _ Fin.val_injective).symm
-      _ ≤ (Finset.range ℓ).card := Finset.card_le_card hinj
-      _ = ℓ := Finset.card_range ℓ
+    rw [← Finset.card_range ℓ]
+    refine Finset.card_le_card_of_injOn Fin.val (fun i hi => ?_) Fin.val_injective.injOn
+    exact Finset.mem_coe.mpr (Finset.mem_range.mpr (not_le.mp (Finset.mem_filter.mp hi).2))
   have hlo_le : ∑ i ∈ S_lo, lam i / (lam i + κ) ≤ (ℓ : ℝ) := by
     calc ∑ i ∈ S_lo, lam i / (lam i + κ)
         ≤ ∑ _i ∈ S_lo, (1 : ℝ) := Finset.sum_le_sum fun i _ =>
@@ -711,5 +704,36 @@ private example :
   · rw [eigenOverfit_def]
     simp [eigenModeLrn_def, hκ, lam]
     norm_num
+
+/-- Ridgeless boundary witness (`δ = 0`, spectrum `(1, 1, 0)`): `eigenPosCount = 2`, so `n = 1`
+has unique positive root `κ = 1`, whereas `n = 2` has no positive root even though `2 < 3 = M`. -/
+private example :
+    let lam : Fin 3 → ℝ := ![1, 1, 0]
+    eigenPosCount lam = 2 ∧ eigenKappa lam 0 1 = 1 ∧
+      ¬ ∃ κ : ℝ, 0 < κ ∧ eigenBudget lam 0 κ = 2 := by
+  intro lam
+  have hpos : eigenPosCount lam = 2 := by
+    rw [eigenPosCount_def]
+    have hset : (Finset.univ.filter fun i : Fin 3 => 0 < lam i) = {0, 1} := by
+      ext i
+      fin_cases i <;> simp [lam]
+    rw [hset]
+    decide
+  have hv : EigenValid lam 0 1 := by
+    refine EigenValid.of_ridgeless (fun i => by fin_cases i <;> simp [lam]) zero_lt_one ?_
+    rw [hpos]
+    norm_num
+  have huniv : (Finset.univ : Finset (Fin 3)) = {0, 1, 2} := by decide
+  have hval : ∀ κ : ℝ, eigenBudget lam 0 κ = (1 + κ)⁻¹ + (1 + κ)⁻¹ := fun κ => by
+    rw [eigenBudget_def, huniv]
+    simp [lam]
+  refine ⟨hpos, ?_, ?_⟩
+  · refine (eigenKappa_unique hv zero_lt_one ?_).symm
+    rw [hval]
+    norm_num
+  · rintro ⟨κ, hκ, heq⟩
+    rw [hval] at heq
+    have hlt : (1 + κ)⁻¹ < 1 := inv_lt_one_of_one_lt₀ (by linarith)
+    linarith
 
 end Cslib.MachineLearning.Kernel.Scaling
