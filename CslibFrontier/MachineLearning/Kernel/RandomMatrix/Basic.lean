@@ -13,6 +13,7 @@ public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Analysis.Matrix.Spectrum
@@ -30,11 +31,9 @@ Deterministic algebraic, rank, centering, and Euclidean (`L²`) operator-norm fo
 high-dimensional nonlinear kernel matrices, following [ElKaroui2010] (background framing only; no
 specific theorem number or locator claimed):
 
-1. **Kernel matrix constructors, rank-one norms, and normalized traces**: full- and zero-diagonal
-   kernel matrices (`kernelMat`, `kernelMatZeroDiag`), scaled Gram matrices (`scaledGramMat`),
-   inner-product kernel matrices (`innerProdKernelMat`), the all-ones matrix (`onesMat`), exact
-   `L²` operator norms and rank bounds for rank-one outer products, diagonal operator-norm bounds,
-   and normalized trace bounds (`normTrace`, `normTraceSq`).
+1. **Zero-diagonal kernel matrices, all-ones norms, and normalized traces**: zero-diagonal
+   kernel matrices (`kernelMatZeroDiag`), the all-ones matrix (`onesMat`) with exact `L²` operator
+   norm `n` and rank at most `1`, and normalized trace bounds (`normTrace`, `normTraceSq`).
 2. **Centering projections and centered matrices**: the orthogonal projection
    `centeringMat n = I_n - n⁻¹ 11ᵀ` (symmetric, idempotent, positive semidefinite, with
    `‖centeringMat n‖ = 1 ↔ 2 ≤ n`) and one- and two-sided centered matrices
@@ -48,13 +47,8 @@ specific theorem number or locator claimed):
 
 ## Main definitions
 
-* `Cslib.MachineLearning.Kernel.RandomMatrix.kernelMat`,
-  `Cslib.MachineLearning.Kernel.RandomMatrix.kernelMatZeroDiag`: full- and zero-diagonal `n × n`
-  kernel matrices.
-* `Cslib.MachineLearning.Kernel.RandomMatrix.euclidNormSq`: squared Euclidean norm on `Fin p → ℝ`.
-* `Cslib.MachineLearning.Kernel.RandomMatrix.scaledGramMat`,
-  `Cslib.MachineLearning.Kernel.RandomMatrix.innerProdKernelMat`: `p⁻¹`-scaled Gram and
-  inner-product kernel matrices.
+* `Cslib.MachineLearning.Kernel.RandomMatrix.kernelMatZeroDiag`: zero-diagonal `n × n` kernel
+  matrix.
 * `Cslib.MachineLearning.Kernel.RandomMatrix.onesMat`,
   `Cslib.MachineLearning.Kernel.RandomMatrix.centeringMat`,
   `Cslib.MachineLearning.Kernel.RandomMatrix.centeredMat`: all-ones matrix `11ᵀ`, centering
@@ -70,11 +64,9 @@ specific theorem number or locator claimed):
 
 ## Main results
 
-* `Cslib.MachineLearning.Kernel.RandomMatrix.l2_opNorm_vecMulVec`,
-  `Cslib.MachineLearning.Kernel.RandomMatrix.l2_opNorm_onesMat`,
-  `Cslib.MachineLearning.Kernel.RandomMatrix.l2_opNorm_diagonal_le`,
-  `Cslib.MachineLearning.Kernel.RandomMatrix.rank_vecMulVec_le_one`: exact operator norm and rank
-  bounds for rank-one outer products, `onesMat`, and diagonal matrices.
+* `Cslib.MachineLearning.Kernel.RandomMatrix.l2_opNorm_onesMat`,
+  `Cslib.MachineLearning.Kernel.RandomMatrix.rank_onesMat_le_one`: exact operator norm and rank
+  bound for `onesMat`.
 * `Cslib.MachineLearning.Kernel.RandomMatrix.normTrace_bounds`,
   `Cslib.MachineLearning.Kernel.RandomMatrix.normTraceSq_bounds`: operator-norm bounds on
   normalized traces.
@@ -100,35 +92,15 @@ namespace Cslib.MachineLearning.Kernel.RandomMatrix
 open Matrix Finset
 open scoped BigOperators Matrix.Norms.L2Operator RealInnerProductSpace
 
-/-! ### Part 1: Kernel matrix constructors, rank-one norms, and normalized traces -/
+/-! ### Part 1: Zero-diagonal kernel matrices, all-ones norms, and normalized traces -/
 
 section Constructors
-
-/-- Full-diagonal `n × n` kernel matrix `A_{ij} = F (x i) (x j)`. -/
-def kernelMat {α : Type*} {n : ℕ} (F : α → α → ℝ) (x : Fin n → α) :
-    Matrix (Fin n) (Fin n) ℝ :=
-  Matrix.of fun i j => F (x i) (x j)
 
 /-- Zero-diagonal `n × n` kernel matrix `A_{ij} = F (x i) (x j)` for `i ≠ j` and `0` on the
 diagonal. -/
 def kernelMatZeroDiag {α : Type*} {n : ℕ} (F : α → α → ℝ) (x : Fin n → α) :
     Matrix (Fin n) (Fin n) ℝ :=
   Matrix.of fun i j => if i = j then 0 else F (x i) (x j)
-
-/-- Squared Euclidean norm `∑ a, u a ^ 2` of `u : Fin p → ℝ`. -/
-def euclidNormSq {p : ℕ} (u : Fin p → ℝ) : ℝ :=
-  ∑ a : Fin p, u a ^ 2
-
-/-- `p⁻¹`-scaled `n × n` Gram matrix `G_{ij} = (x_i ⬝ᵥ x_j) / p`. Intended for `0 < p`; at `p = 0`
-real division by zero returns `0`. -/
-def scaledGramMat {n p : ℕ} (x : Fin n → Fin p → ℝ) : Matrix (Fin n) (Fin n) ℝ :=
-  kernelMat (fun u v => (u ⬝ᵥ v) / (p : ℝ)) x
-
-/-- Inner-product kernel matrix `M_{ij} = f ((x_i ⬝ᵥ x_j) / p)`. Intended for `0 < p`; at `p = 0`
-every entry equals `f 0`. -/
-def innerProdKernelMat {n p : ℕ} (f : ℝ → ℝ) (x : Fin n → Fin p → ℝ) :
-    Matrix (Fin n) (Fin n) ℝ :=
-  kernelMat (fun u v => f ((u ⬝ᵥ v) / (p : ℝ))) x
 
 /-- The `n × n` all-ones matrix `1 1ᵀ`. -/
 def onesMat (n : ℕ) : Matrix (Fin n) (Fin n) ℝ :=
@@ -145,29 +117,10 @@ def normTraceSq {p : ℕ} (Γ : Matrix (Fin p) (Fin p) ℝ) : ℝ :=
   (Γ * Γ).trace / (p : ℝ) ^ 2
 
 @[simp]
-theorem kernelMat_apply {α : Type*} {n : ℕ} (F : α → α → ℝ) (x : Fin n → α) (i j : Fin n) :
-    kernelMat F x i j = F (x i) (x j) := by
-  rw [kernelMat, Matrix.of_apply]
-
-@[simp]
 theorem kernelMatZeroDiag_apply {α : Type*} {n : ℕ} (F : α → α → ℝ) (x : Fin n → α)
     (i j : Fin n) :
     kernelMatZeroDiag F x i j = if i = j then 0 else F (x i) (x j) := by
   rw [kernelMatZeroDiag, Matrix.of_apply]
-
-theorem euclidNormSq_def {p : ℕ} (u : Fin p → ℝ) :
-    euclidNormSq u = ∑ a : Fin p, u a ^ 2 := by
-  rw [euclidNormSq]
-
-@[simp]
-theorem scaledGramMat_apply {n p : ℕ} (x : Fin n → Fin p → ℝ) (i j : Fin n) :
-    scaledGramMat x i j = (x i ⬝ᵥ x j) / (p : ℝ) := by
-  rw [scaledGramMat, kernelMat_apply]
-
-@[simp]
-theorem innerProdKernelMat_apply {n p : ℕ} (f : ℝ → ℝ) (x : Fin n → Fin p → ℝ) (i j : Fin n) :
-    innerProdKernelMat f x i j = f ((x i ⬝ᵥ x j) / (p : ℝ)) := by
-  rw [innerProdKernelMat, kernelMat_apply]
 
 @[simp]
 theorem onesMat_apply (n : ℕ) (i j : Fin n) : onesMat n i j = 1 := by
@@ -181,13 +134,6 @@ theorem normTraceSq_def {p : ℕ} (Γ : Matrix (Fin p) (Fin p) ℝ) :
     normTraceSq Γ = (Γ * Γ).trace / (p : ℝ) ^ 2 := by
   rw [normTraceSq]
 
-/-- `kernelMat` is real symmetric whenever `F` is symmetric. -/
-theorem isHermitian_kernelMat {α : Type*} {n : ℕ} {F : α → α → ℝ}
-    (hF : ∀ u v, F u v = F v u) (x : Fin n → α) :
-    (kernelMat F x).IsHermitian := by
-  ext i j
-  simp [Matrix.conjTranspose_apply, hF (x j) (x i)]
-
 /-- `kernelMatZeroDiag` is real symmetric whenever `F` is symmetric. -/
 theorem isHermitian_kernelMatZeroDiag {α : Type*} {n : ℕ} {F : α → α → ℝ}
     (hF : ∀ u v, F u v = F v u) (x : Fin n → α) :
@@ -199,26 +145,6 @@ theorem isHermitian_kernelMatZeroDiag {α : Type*} {n : ℕ} {F : α → α → 
     simp
   · simp [hij, Ne.symm hij, hF]
 
-theorem euclidNormSq_eq_dotProduct {p : ℕ} (u : Fin p → ℝ) :
-    euclidNormSq u = u ⬝ᵥ u := by
-  simp [euclidNormSq_def, dotProduct, sq]
-
-theorem euclidNormSq_eq_norm_sq {p : ℕ} (u : Fin p → ℝ) :
-    euclidNormSq u = ‖(WithLp.toLp 2 u : EuclideanSpace ℝ (Fin p))‖ ^ 2 := by
-  rw [EuclideanSpace.real_norm_sq_eq]
-  simp [euclidNormSq_def]
-
-theorem euclidNormSq_nonneg {p : ℕ} (u : Fin p → ℝ) : 0 ≤ euclidNormSq u :=
-  Finset.sum_nonneg fun _ _ => sq_nonneg _
-
-theorem isHermitian_scaledGramMat {n p : ℕ} (x : Fin n → Fin p → ℝ) :
-    (scaledGramMat x).IsHermitian :=
-  isHermitian_kernelMat (fun u v => by rw [dotProduct_comm]) x
-
-theorem isHermitian_innerProdKernelMat {n p : ℕ} (f : ℝ → ℝ) (x : Fin n → Fin p → ℝ) :
-    (innerProdKernelMat f x).IsHermitian :=
-  isHermitian_kernelMat (fun u v => by rw [dotProduct_comm]) x
-
 theorem isHermitian_onesMat (n : ℕ) : (onesMat n).IsHermitian := by
   ext i j
   simp [Matrix.conjTranspose_apply]
@@ -227,81 +153,17 @@ theorem onesMat_mul_onesMat (n : ℕ) : onesMat n * onesMat n = (n : ℝ) • on
   ext i j
   simp [Matrix.mul_apply]
 
-/-- Any real outer product `vecMulVec u v` has rank at most `1`. -/
-theorem rank_vecMulVec_le_one {m n : ℕ} (u : Fin m → ℝ) (v : Fin n → ℝ) :
-    (Matrix.vecMulVec u v).rank ≤ 1 := by
-  have hfac : Matrix.vecMulVec u v =
-      Matrix.of (fun i (_ : Fin 1) => u i) * Matrix.of (fun (_ : Fin 1) j => v j) := by
-    ext i j
-    simp [Matrix.mul_apply, Matrix.vecMulVec_apply]
-  rw [hfac]
-  simpa using Cslib.ForMathlib.Matrix.rank_mul_le_card
-    (Matrix.of fun i (_ : Fin 1) => u i) (Matrix.of fun (_ : Fin 1) j => v j)
-
-theorem rank_onesMat_le_one (n : ℕ) : (onesMat n).rank ≤ 1 :=
-  rank_vecMulVec_le_one _ _
-
-/-- Exact `L²` operator norm of a real square rank-one outer product `u vᵀ`. -/
-theorem l2_opNorm_vecMulVec {n : ℕ} (u v : Fin n → ℝ) :
-    ‖Matrix.vecMulVec u v‖ =
-      ‖(WithLp.toLp 2 u : EuclideanSpace ℝ (Fin n))‖ *
-        ‖(WithLp.toLp 2 v : EuclideanSpace ℝ (Fin n))‖ := by
-  set uE : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 u
-  set vE : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 v
-  rw [← Matrix.l2_opNorm_toEuclideanCLM]
-  refine le_antisymm ?_ ?_
-  · refine Matrix.opNorm_toEuclideanCLM_le_of_inner _ (by positivity) fun a b ha hb => ?_
-    have hinner : inner ℝ a (Matrix.toEuclideanCLM (𝕜 := ℝ) (Matrix.vecMulVec u v) b) =
-        inner ℝ a uE * inner ℝ vE b := by
-      rw [Matrix.inner_toEuclideanCLM, Matrix.vecMulVec_mulVec]
-      simp [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm, smul_eq_mul, mul_comm,
-        uE, vE]
-    rw [hinner]
-    calc inner ℝ a uE * inner ℝ vE b
-        ≤ |inner ℝ a uE * inner ℝ vE b| := le_abs_self _
-      _ = |inner ℝ a uE| * |inner ℝ vE b| := abs_mul _ _
-      _ ≤ (‖a‖ * ‖uE‖) * (‖vE‖ * ‖b‖) :=
-          mul_le_mul (abs_real_inner_le_norm a uE) (abs_real_inner_le_norm vE b)
-            (abs_nonneg _) (by positivity)
-      _ ≤ (1 * ‖uE‖) * (‖vE‖ * 1) := by gcongr
-      _ = ‖uE‖ * ‖vE‖ := by ring
-  · by_cases hv : ‖vE‖ = 0
-    · rw [hv, mul_zero]
-      exact norm_nonneg _
-    · have hv_pos : 0 < ‖vE‖ := lt_of_le_of_ne (norm_nonneg _) (Ne.symm hv)
-      have hmul : Matrix.toEuclideanCLM (𝕜 := ℝ) (Matrix.vecMulVec u v) vE =
-          (‖vE‖ ^ 2) • uE := by
-        apply WithLp.ofLp_injective
-        ext i
-        simp only [Matrix.ofLp_toEuclideanCLM, Matrix.vecMulVec_mulVec, WithLp.ofLp_smul,
-          Pi.smul_apply, smul_eq_mul, ← euclidNormSq_eq_dotProduct, euclidNormSq_eq_norm_sq,
-          op_smul_eq_mul, mul_comm, uE, vE]
-      have hle := (Matrix.toEuclideanCLM (𝕜 := ℝ) (Matrix.vecMulVec u v)).le_opNorm vE
-      rw [hmul, norm_smul, Real.norm_of_nonneg (sq_nonneg _)] at hle
-      nlinarith
+theorem rank_onesMat_le_one (n : ℕ) : (onesMat n).rank ≤ 1 := by
+  simpa [onesMat, Matrix.vecMulVec] using
+    Matrix.rank_outer_le_one (fun _ : Fin n => (1 : ℝ)) (fun _ : Fin n => (1 : ℝ))
 
 /-- Exact `L²` operator norm of the `n × n` all-ones matrix: `‖onesMat n‖ = n`. -/
 theorem l2_opNorm_onesMat (n : ℕ) : ‖onesMat n‖ = (n : ℝ) := by
-  rw [onesMat, l2_opNorm_vecMulVec]
+  rw [onesMat, Cslib.ForMathlib.Matrix.l2_opNorm_vecMulVec]
   have h1 : ‖(WithLp.toLp 2 (fun _ : Fin n => (1 : ℝ)) : EuclideanSpace ℝ (Fin n))‖ = √(n : ℝ) := by
     rw [EuclideanSpace.norm_eq]
     simp
   rw [h1, Real.mul_self_sqrt (Nat.cast_nonneg n)]
-
-/-- Operator-norm bound for a real diagonal matrix from a uniform entry bound. -/
-theorem l2_opNorm_diagonal_le {n : ℕ} (d : Fin n → ℝ) {B : ℝ} (hB : 0 ≤ B)
-    (hd : ∀ i : Fin n, |d i| ≤ B) :
-    ‖Matrix.diagonal d‖ ≤ B := by
-  rw [← Matrix.l2_opNorm_toEuclideanCLM]
-  have hrow : ∀ x : Fin n, ∑ y : Fin n, |Matrix.diagonal d x y| ≤ B := fun x => by
-    rw [Finset.sum_eq_single x (fun y _ hy => by simp [Matrix.diagonal_apply_ne _ hy.symm])
-      (fun hx => absurd (Finset.mem_univ x) hx)]
-    simpa using hd x
-  have hcol : ∀ y : Fin n, ∑ x : Fin n, |Matrix.diagonal d x y| ≤ B := fun y => by
-    rw [Finset.sum_eq_single y (fun x _ hx => by simp [Matrix.diagonal_apply_ne _ hx])
-      (fun hy => absurd (Finset.mem_univ y) hy)]
-    simpa using hd y
-  exact (Matrix.opNorm_toEuclideanCLM_le_sqrt _ hB hB hrow hcol).trans_eq (Real.sqrt_mul_self hB)
 
 /-- For PSD `Γ`, `0 ≤ normTrace Γ ≤ ‖Γ‖`. -/
 theorem normTrace_bounds {p : ℕ} {Γ : Matrix (Fin p) (Fin p) ℝ} (hΓ : Γ.PosSemidef) :
@@ -416,34 +278,11 @@ theorem centeringMat_one_eq_zero : centeringMat 1 = 0 := by
   simp [centeringMat_def]
 
 theorem l2_opNorm_centeringMat_le_one (n : ℕ) : ‖centeringMat n‖ ≤ 1 := by
-  rw [← Matrix.l2_opNorm_toEuclideanCLM,
-    Cslib.ForMathlib.Matrix.IsHermitian.opNorm_toEuclideanCLM_le_iff
-      (isHermitian_centeringMat n) zero_le_one]
-  intro i
-  set hH := isHermitian_centeringMat n
-  set v := hH.eigenvectorBasis i
-  set lam := hH.eigenvalues i
-  have h1 : Matrix.toEuclideanCLM (𝕜 := ℝ) (centeringMat n) v = lam • v :=
-    Cslib.ForMathlib.Matrix.IsHermitian.toEuclideanCLM_eigenvectorBasis hH i
-  have h2 : (lam ^ 2) • v = lam • v := by
-    have hmul : Matrix.toEuclideanCLM (𝕜 := ℝ) (centeringMat n)
-        (Matrix.toEuclideanCLM (𝕜 := ℝ) (centeringMat n) v) =
-        Matrix.toEuclideanCLM (𝕜 := ℝ) (centeringMat n) v := by
-      apply WithLp.ofLp_injective
-      simp only [Matrix.ofLp_toEuclideanCLM, Matrix.mulVec_mulVec, centeringMat_mul_self]
-    rw [h1, map_smul, h1, smul_smul, ← sq] at hmul
-    exact hmul
-  have hv_ne : v ≠ 0 := by
-    intro hv0
-    have hnorm : ‖v‖ = 1 := hH.eigenvectorBasis.orthonormal.1 i
-    rw [hv0, norm_zero] at hnorm
-    exact zero_ne_one hnorm
-  have hlam : lam ^ 2 = lam := smul_left_injective ℝ hv_ne h2
-  rcases mul_eq_zero.mp (show lam * (lam - 1) = 0 by linarith) with h | h
-  · rw [h]
-    norm_num
-  · rw [sub_eq_zero.mp h]
-    norm_num
+  have hsq : ‖centeringMat n‖ * ‖centeringMat n‖ = ‖centeringMat n‖ := by
+    rw [← CStarRing.norm_star_mul_self]
+    have hstar : star (centeringMat n) = centeringMat n := (isHermitian_centeringMat n).eq
+    rw [hstar, centeringMat_mul_self]
+  nlinarith [norm_nonneg (centeringMat n)]
 
 /-- `‖centeringMat n‖ = 1` if and only if `2 ≤ n` (at `n = 0` and `n = 1`, `centeringMat n = 0`). -/
 theorem l2_opNorm_centeringMat_eq_one_iff (n : ℕ) : ‖centeringMat n‖ = 1 ↔ 2 ≤ n := by
@@ -475,12 +314,8 @@ theorem l2_opNorm_centeringMat_eq_one_iff (n : ℕ) : ‖centeringMat n‖ = 1 �
 private theorem l2_opNorm_centeringMat_pow_le_one (n a : ℕ) : ‖centeringMat n ^ a‖ ≤ 1 := by
   cases a with
   | zero =>
-    rw [pow_zero, ← Matrix.l2_opNorm_toEuclideanCLM]
-    exact ContinuousLinearMap.opNorm_le_bound _ zero_le_one fun x => by
-      have hx : Matrix.toEuclideanCLM (𝕜 := ℝ) (1 : Matrix (Fin n) (Fin n) ℝ) x = x := by
-        apply WithLp.ofLp_injective
-        simp
-      rw [hx, one_mul]
+    rw [pow_zero, ← Matrix.diagonal_one, Matrix.l2_opNorm_diagonal]
+    exact (pi_norm_le_iff_of_nonneg zero_le_one).2 fun _ => by simp
   | succ k =>
     rw [centeringMat_pow_eq n (Nat.succ_pos k)]
     exact l2_opNorm_centeringMat_le_one n
@@ -515,10 +350,10 @@ theorem centeredMat_vecMul_one {n a b : ℕ} (ha : 1 ≤ a) (M : Matrix (Fin n) 
   rw [centeredMat_def, centeringMat_pow_eq n ha, Matrix.mul_assoc, ← Matrix.vecMul_vecMul, h1,
     Matrix.zero_vecMul]
 
-theorem isHermitian_centeredMat_one_one {n : ℕ} {M : Matrix (Fin n) (Fin n) ℝ}
-    (hM : M.IsHermitian) : (centeredMat 1 1 M).IsHermitian := by
-  rw [Matrix.IsHermitian, centeredMat_def, pow_one, Matrix.conjTranspose_mul,
-    Matrix.conjTranspose_mul, (isHermitian_centeringMat n).eq, hM.eq, Matrix.mul_assoc]
+theorem isHermitian_centeredMat {n : ℕ} (a : ℕ) {M : Matrix (Fin n) (Fin n) ℝ}
+    (hM : M.IsHermitian) : (centeredMat a a M).IsHermitian := by
+  rw [Matrix.IsHermitian, centeredMat_def, Matrix.conjTranspose_mul, Matrix.conjTranspose_mul,
+    Matrix.conjTranspose_pow, (isHermitian_centeringMat n).eq, hM.eq, Matrix.mul_assoc]
 
 /-- Operator-norm contractivity of centering: `‖H^a M H^b - H^a K H^b‖ ≤ ‖M - K‖` for all
 `n, a, b : ℕ`. -/
@@ -560,7 +395,8 @@ theorem rank_doubleCentered_sub_le_two {n : ℕ} (M : Matrix (Fin n) (Fin n) ℝ
     ring
   rw [heq]
   exact (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
-    (add_le_add (rank_vecMulVec_le_one one u) (rank_vecMulVec_le_one v one))
+    (add_le_add (by simpa [Matrix.vecMulVec] using Matrix.rank_outer_le_one one u)
+      (by simpa [Matrix.vecMulVec] using Matrix.rank_outer_le_one v one))
 
 /-- Characteristic-polynomial invariance of one- and two-sided centering: whenever `1 ≤ a ∨ 1 ≤ b`,
 `H^a M H^b` and `H M H` share the same characteristic polynomial. -/
@@ -597,7 +433,7 @@ theorem splits_charpoly_centeredMat {n : ℕ} (a b : ℕ)
     (centeredMat a b M).charpoly.Splits ∧ (centeredMat a b M).charpoly.roots.card = n := by
   by_cases hab : 1 ≤ a ∨ 1 ≤ b
   · rw [charpoly_centeredMat_eq hab M]
-    have h := isHermitian_centeredMat_one_one hM
+    have h := isHermitian_centeredMat 1 hM
     exact ⟨h.splits_charpoly, by simp [h.roots_charpoly_eq_eigenvalues]⟩
   · have ha : a = 0 := by omega
     have hb : b = 0 := by omega
@@ -719,32 +555,26 @@ theorem hadamardSqCentered_eq_decomp {n p : ℕ} {Γ : Matrix (Fin p) (Fin p) �
 theorem l2_opNorm_hadamardSqCentered_le {n p : ℕ} {Γ : Matrix (Fin p) (Fin p) ℝ}
     (hΓ : Γ.IsHermitian) (x : Fin n → Fin p → ℝ) :
     ‖hadamardSqCentered Γ x‖ ≤
-      ‖hadamardSqCore Γ x‖ + 4 * √(n : ℝ) * √(euclidNormSq (hadamardFluctVec Γ x)) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · rw [show hadamardSqCentered Γ x = 0 from Subsingleton.elim _ _, norm_zero]
-    positivity
-  · set q := hadamardFluctVec Γ x
-    set one : Fin n → ℝ := fun _ => 1
-    have hsqrt_ge : (1 : ℝ) ≤ √(n : ℝ) := Real.one_le_sqrt.mpr (by exact_mod_cast hn)
-    have hq_norm : ‖(WithLp.toLp 2 q : EuclideanSpace ℝ (Fin n))‖ = √(euclidNormSq q) := by
-      rw [euclidNormSq_eq_norm_sq, Real.sqrt_sq (norm_nonneg _)]
-    have h1_norm : ‖(WithLp.toLp 2 one : EuclideanSpace ℝ (Fin n))‖ = √(n : ℝ) := by
-      rw [EuclideanSpace.norm_eq]
-      simp [one]
-    have hd_le : ‖Matrix.diagonal q‖ ≤ √(euclidNormSq q) := by
-      refine l2_opNorm_diagonal_le q (Real.sqrt_nonneg _) fun i => ?_
-      rw [← Real.sqrt_sq_eq_abs]
-      exact Real.sqrt_le_sqrt (Finset.single_le_sum (fun j _ => sq_nonneg (q j))
-        (Finset.mem_univ i))
-    rw [hadamardSqCentered_eq_decomp hΓ x]
-    have h1 := norm_sub_le (hadamardSqCore Γ x + Matrix.vecMulVec q one + Matrix.vecMulVec one q)
-      ((2 : ℝ) • Matrix.diagonal q)
-    have h2 := norm_add_le (hadamardSqCore Γ x + Matrix.vecMulVec q one) (Matrix.vecMulVec one q)
-    have h3 := norm_add_le (hadamardSqCore Γ x) (Matrix.vecMulVec q one)
-    rw [norm_smul, Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ 2)] at h1
-    rw [l2_opNorm_vecMulVec, hq_norm, h1_norm] at h3
-    rw [l2_opNorm_vecMulVec, h1_norm, hq_norm] at h2
-    nlinarith [Real.sqrt_nonneg (euclidNormSq q)]
+      ‖hadamardSqCore Γ x‖ +
+        2 * (√(n : ℝ) + 1) *
+          ‖(WithLp.toLp 2 (hadamardFluctVec Γ x) : EuclideanSpace ℝ (Fin n))‖ := by
+  set q := hadamardFluctVec Γ x
+  set qE : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 q
+  set one : Fin n → ℝ := fun _ => 1
+  have h1_norm : ‖(WithLp.toLp 2 one : EuclideanSpace ℝ (Fin n))‖ = √(n : ℝ) := by
+    rw [EuclideanSpace.norm_eq]
+    simp [one]
+  have hd_le : ‖Matrix.diagonal q‖ ≤ ‖qE‖ := by
+    rw [Matrix.l2_opNorm_diagonal]
+    exact (pi_norm_le_iff_of_nonneg (norm_nonneg qE)).2 fun i => PiLp.norm_apply_le qE i
+  rw [hadamardSqCentered_eq_decomp hΓ x]
+  have h1 := norm_sub_le (hadamardSqCore Γ x + Matrix.vecMulVec q one + Matrix.vecMulVec one q)
+    ((2 : ℝ) • Matrix.diagonal q)
+  have h2 := norm_add_le (hadamardSqCore Γ x + Matrix.vecMulVec q one) (Matrix.vecMulVec one q)
+  have h3 := norm_add_le (hadamardSqCore Γ x) (Matrix.vecMulVec q one)
+  rw [norm_smul, Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ 2)] at h1
+  rw [Cslib.ForMathlib.Matrix.l2_opNorm_vecMulVec, h1_norm] at h3 h2
+  nlinarith
 
 end HadamardSquare
 
@@ -753,13 +583,14 @@ end HadamardSquare
 private example :
     let Γ : Matrix (Fin 2) (Fin 2) ℝ := 1
     let x : Fin 2 → Fin 2 → ℝ := fun i => Pi.single i 1
-    (innerProdKernelMat (fun t => t) x).IsHermitian ∧
+    (hadamardSqCentered Γ x).IsHermitian ∧
       ‖centeringMat 2‖ = 1 ∧
-      (centeredMat 1 1 (innerProdKernelMat (fun t => t) x) -
-        innerProdKernelMat (fun t => t) x).rank ≤ 2 ∧
+      (centeredMat 1 1 (hadamardSqCentered Γ x) - hadamardSqCentered Γ x).rank ≤ 2 ∧
       ‖hadamardSqCentered Γ x‖ ≤
-        ‖hadamardSqCore Γ x‖ + 4 * √(2 : ℝ) * √(euclidNormSq (hadamardFluctVec Γ x)) := by
-  refine ⟨isHermitian_innerProdKernelMat _ _, (l2_opNorm_centeringMat_eq_one_iff 2).mpr (by omega),
+        ‖hadamardSqCore Γ x‖ +
+          2 * (√(2 : ℝ) + 1) *
+            ‖(WithLp.toLp 2 (hadamardFluctVec Γ x) : EuclideanSpace ℝ (Fin 2))‖ := by
+  refine ⟨isHermitian_hadamardSqCentered _ _, (l2_opNorm_centeringMat_eq_one_iff 2).mpr (by omega),
     rank_doubleCentered_sub_le_two _, l2_opNorm_hadamardSqCentered_le Matrix.isHermitian_one _⟩
 
 end Cslib.MachineLearning.Kernel.RandomMatrix
