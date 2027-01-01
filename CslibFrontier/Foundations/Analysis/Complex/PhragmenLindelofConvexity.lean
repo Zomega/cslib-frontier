@@ -101,7 +101,7 @@ private lemma iteratedFDeriv_two_nonpos_of_isLocalMax {φ : ℂ → ℝ} {s₀ :
     (contDiff_const.add (contDiff_id.smul contDiff_const)).contDiffAt.of_le le_top
   rw [← line_second_deriv_eq_iteratedFDeriv hc]
   exact Cslib.ForMathlib.second_deriv_nonpos_of_isLocalMax
-    (((by simpa [γ] using hc : ContDiffAt ℝ 2 φ (γ 0)).comp 0 hγ).differentiableAt two_ne_zero)
+    (((by simpa [γ] using hc : ContDiffAt ℝ 2 φ (γ 0)).comp 0 hγ).continuousAt)
     ((by simpa [γ] using hmax : IsLocalMax φ (γ 0)).comp_continuous
       (by fun_prop : ContinuousAt γ 0))
 
