@@ -13,13 +13,7 @@ public import CslibFrontier.Foundations.Probability.Wendel
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import CslibFrontier.Foundations.Analysis.BarrierMonotonicity
 import CslibFrontier.MachineLearning.Transformers.GLPR.Stationarity
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.InnerProductSpace.Calculus
-import Mathlib.Analysis.InnerProductSpace.Dual
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.MeasureTheory.Constructions.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -33,10 +27,11 @@ probabilistic consequences for spherical self-attention (SA and USA), following 
 Letrouit, Polyanskiy, and Rigollet [Geshkovski2025] and Wendel [Wendel1962] (no specific theorem
 numbers or locators claimed):
 
-* **Exponential cone collapse:** `weighted_sphere_cone_collapse_tendsto`,
-  `weighted_sphere_limit_mem_cone`, `weighted_sphere_exp_rate_of_pos_minCorr`, and
-  `weighted_sphere_cone_collapse` prove exponential convergence to a single unit vector in the
-  closed convex cone of the tokens (building on `minCorr` and `hemisphere_minCorr_monotoneOn` from
+* **Exponential cone collapse:** `weighted_sphere_pairwise_tendsto_zero`,
+  `weighted_sphere_cone_collapse_tendsto`, `weighted_sphere_limit_mem_cone`,
+  `weighted_sphere_exp_rate_of_pos_minCorr`, and `weighted_sphere_cone_collapse` prove exponential
+  convergence to a single unit vector in the closed convex cone of the tokens (building on
+  `minCorr` and `hemisphere_minCorr_monotoneOn` from
   `CslibFrontier/MachineLearning/Transformers/GLPR/Consensus.lean`), specialized to
   `sa_cone_collapse` and `usa_cone_collapse`.
 * **High-dimensional clustering & Wendel bound:** `sa_ae_exponential_clustering_of_le` and
@@ -68,6 +63,27 @@ private theorem minCorr_le_one [Nonempty ι] {u : E} (hu : ‖u‖ = 1)
     minCorr u x ≤ 1 := by
   obtain ⟨i₀⟩ := ‹Nonempty ι›
   exact (minCorr_le u x i₀).trans (real_inner_mem_Icc_of_norm_eq_one (hx i₀) hu).2
+
+omit [Fintype ι] in
+private theorem unit_witness_of_pos_inner [Nonempty ι] {v : ι → E} {w : E}
+    (hpos : ∀ i, 0 < ⟪v i, w⟫) :
+    ∃ u : E, ‖u‖ = 1 ∧ ∀ i, 0 < ⟪v i, u⟫ := by
+  obtain ⟨i₀⟩ := ‹Nonempty ι›
+  have hw0 : w ≠ 0 := fun h => by simpa [h] using hpos i₀
+  have hwn : 0 < ‖w‖ := norm_pos_iff.mpr hw0
+  refine ⟨‖w‖⁻¹ • w, by rw [norm_smul, Real.norm_of_nonneg (inv_nonneg.mpr hwn.le),
+    inv_mul_cancel₀ hwn.ne'], fun i => ?_⟩
+  rw [real_inner_smul_right]
+  exact mul_pos (inv_pos.mpr hwn) (hpos i)
+
+omit [InnerProductSpace ℝ E] [Fintype ι] in
+private theorem norm_eq_one_of_tendsto_unit [Nonempty ι] {x : ℝ → ι → E} {xstar : E}
+    (hunit : ∀ t i, ‖x t i‖ = 1) (htend : ∀ i, Tendsto (fun t => x t i) atTop (𝓝 xstar)) :
+    ‖xstar‖ = 1 := by
+  obtain ⟨i₀⟩ := ‹Nonempty ι›
+  have h1 : Tendsto (fun t => ‖x t i₀‖) atTop (𝓝 ‖xstar‖) := (htend i₀).norm
+  have h2 : Tendsto (fun t => ‖x t i₀‖) atTop (𝓝 (1 : ℝ)) := by simp [hunit]
+  exact tendsto_nhds_unique h1 h2
 
 private theorem norm_sub_sq_of_unit {u v : E} (hu : ‖u‖ = 1) (hv : ‖v‖ = 1) :
     ‖u - v‖ ^ 2 = 2 * (1 - ⟪u, v⟫) := by
@@ -129,23 +145,14 @@ private theorem weighted_sphere_barrier_deriv_nonneg [Nonempty ι]
     rw [abs_of_nonneg (sub_nonneg.mpr hs.1)]
     nlinarith [hs.2]
   have hpq : η / 2 ≤ ‖x s p - x s q‖ := by
-    have htri : ‖x t₀ p - x t₀ q‖ ≤
-        ‖x t₀ p - x s p‖ + ‖x s p - x s q‖ + ‖x s q - x t₀ q‖ := by
-      calc ‖x t₀ p - x t₀ q‖
-          = ‖(x t₀ p - x s p) + (x s p - x s q) + (x s q - x t₀ q)‖ := by
-            congr 1
-            abel
-        _ ≤ ‖(x t₀ p - x s p) + (x s p - x s q)‖ + ‖x s q - x t₀ q‖ := norm_add_le _ _
-        _ ≤ ‖x t₀ p - x s p‖ + ‖x s p - x s q‖ + ‖x s q - x t₀ q‖ := by
-            linarith [norm_add_le (x t₀ p - x s p) (x s p - x s q)]
-    rw [norm_sub_rev (x t₀ p) (x s p)] at htri
+    have h1 := norm_sub_le_norm_sub_add_norm_sub (x t₀ p) (x s p) (x t₀ q)
+    have h2 := norm_sub_le_norm_sub_add_norm_sub (x s p) (x s q) (x t₀ q)
+    rw [norm_sub_rev (x t₀ p) (x s p)] at h1
     linarith
   have htri2 : ‖x s p - x s q‖ ≤ ‖x s i - x s p‖ + ‖x s i - x s q‖ := by
-    calc ‖x s p - x s q‖ = ‖(x s i - x s q) - (x s i - x s p)‖ := by
-          congr 1
-          abel
-      _ ≤ ‖x s i - x s q‖ + ‖x s i - x s p‖ := norm_sub_le _ _
-      _ = ‖x s i - x s p‖ + ‖x s i - x s q‖ := add_comm _ _
+    have h := norm_sub_le_norm_sub_add_norm_sub (x s p) (x s i) (x s q)
+    rw [norm_sub_rev (x s p) (x s i)] at h
+    exact h
   obtain ⟨k, hk⟩ : ∃ k : ι, η / 4 ≤ ‖x s i - x s k‖ := by
     by_cases hkp : η / 4 ≤ ‖x s i - x s p‖
     · exact ⟨p, hkp⟩
@@ -157,19 +164,20 @@ private theorem weighted_sphere_barrier_deriv_nonneg [Nonempty ι]
 
 /-- **Pairwise diameter collapse:** for any spherical trajectory
 `x_i'(t) = P_{x_i}(∑_j a_{ij}(t) x_j)` with uniformly positive bounded weights
-`0 < a_min ≤ a t i j ≤ a_max` starting in an open hemisphere `{z | 0 < ⟪z, w⟫}` (`‖w‖ = 1`),
+`0 < a_min ≤ a t i j ≤ a_max` starting in an open hemisphere `{z | 0 < ⟪z, w⟫}`,
 every pairwise distance `‖x t p - x t q‖` vanishes as `t → ∞`. -/
-theorem weighted_sphere_pairwise_tendsto_zero [Nonempty ι]
+theorem weighted_sphere_pairwise_tendsto_zero
     {x : ℝ → ι → E} {a : ℝ → ι → ι → ℝ} {a_min a_max : ℝ}
     (ha_min : 0 < a_min) (ha_lo : ∀ t i j, a_min ≤ a t i j) (ha_hi : ∀ t i j, a t i j ≤ a_max)
     (hunit : ∀ t i, ‖x t i‖ = 1)
     (hx : ∀ t i, HasDerivAt (fun s => x s i)
       (sphereProj (x t i) (∑ j : ι, a t i j • x t j)) t)
-    {w : E} (hw : ‖w‖ = 1) (hpos0 : ∀ i, 0 < ⟪x 0 i, w⟫) (p q : ι) :
+    {w : E} (hpos0 : ∀ i, 0 < ⟪x 0 i, w⟫) (p q : ι) :
     Tendsto (fun t => ‖x t p - x t q‖) atTop (𝓝 0) := by
-  obtain ⟨i₀⟩ := ‹Nonempty ι›
+  have : Nonempty ι := ⟨p⟩
+  obtain ⟨w, hw, hpos0⟩ := unit_witness_of_pos_inner hpos0
   have ha_nn (t : ℝ) (i j : ι) : 0 ≤ a t i j := ha_min.le.trans (ha_lo t i j)
-  have ha_max_pos : 0 < a_max := ha_min.trans_le ((ha_lo 0 i₀ i₀).trans (ha_hi 0 i₀ i₀))
+  have ha_max_pos : 0 < a_max := ha_min.trans_le ((ha_lo 0 p p).trans (ha_hi 0 p p))
   let r : ℝ → ℝ := fun t => minCorr w (x t)
   have hr_mono : MonotoneOn r (Ici 0) := hemisphere_minCorr_monotoneOn hunit ha_nn hx hpos0
   have hr0 : 0 < r 0 := (lt_minCorr_iff w (x 0) 0).mpr hpos0
@@ -231,20 +239,19 @@ theorem weighted_sphere_pairwise_tendsto_zero [Nonempty ι]
 /-- **Cone collapse, Step 1 (convergence to a common unit vector):** in a finite-dimensional real
 inner product space `E`, for any spherical trajectory `x_i'(t) = P_{x_i}(∑_j a_{ij}(t) x_j)` with
 uniformly positive bounded weights `0 < a_min ≤ a t i j ≤ a_max`, if `x 0` lies in an open
-hemisphere `{z | 0 < ⟪z, w⟫}` (`‖w‖ = 1`), then all tokens converge to a single `xstar` with
-`‖xstar‖ = 1`. -/
+hemisphere `{z | 0 < ⟪z, w⟫}`, then all tokens converge to a single `xstar` with `‖xstar‖ = 1`. -/
 theorem weighted_sphere_cone_collapse_tendsto [FiniteDimensional ℝ E] [Nonempty ι]
     {x : ℝ → ι → E} {a : ℝ → ι → ι → ℝ} {a_min a_max : ℝ}
     (ha_min : 0 < a_min) (ha_lo : ∀ t i j, a_min ≤ a t i j) (ha_hi : ∀ t i j, a t i j ≤ a_max)
     (hunit : ∀ t i, ‖x t i‖ = 1)
     (hx : ∀ t i, HasDerivAt (fun s => x s i)
       (sphereProj (x t i) (∑ j : ι, a t i j • x t j)) t)
-    {w : E} (hw : ‖w‖ = 1) (hpos0 : ∀ i, 0 < ⟪x 0 i, w⟫) :
+    {w : E} (hpos0 : ∀ i, 0 < ⟪x 0 i, w⟫) :
     ∃ xstar : E, ‖xstar‖ = 1 ∧ ∀ i : ι, Tendsto (fun t => x t i) atTop (𝓝 xstar) := by
   obtain ⟨i₀⟩ := ‹Nonempty ι›
   have ha_nn (t : ℝ) (i j : ι) : 0 ≤ a t i j := ha_min.le.trans (ha_lo t i j)
   have hpair (p q : ι) :=
-    weighted_sphere_pairwise_tendsto_zero ha_min ha_lo ha_hi hunit hx hw hpos0 p q
+    weighted_sphere_pairwise_tendsto_zero ha_min ha_lo ha_hi hunit hx hpos0 p q
   obtain ⟨xstar, hxstar_mem, φ, hφ_mono, hφ_tend⟩ :=
     (isCompact_sphere (0 : E) 1).tendsto_subseq fun k : ℕ =>
       mem_sphere_zero_iff_norm.mpr (hunit (k : ℝ) i₀)
@@ -335,7 +342,7 @@ private theorem isClosed_positiveCone_of_openHemisphere [Nonempty ι]
   exact ⟨θInf, fun k => (hθInf_mem k (mem_univ k)).1,
     tendsto_nhds_unique (hz_tend.comp hψ_mono.tendsto_atTop) ht1⟩
 
-private theorem exists_separating_dual_of_notMem_cone [FiniteDimensional ℝ E] [Nonempty ι]
+private theorem exists_separating_dual_of_notMem_cone [CompleteSpace E] [Nonempty ι]
     {v : ι → E} {xstar w : E} (hxstar : ‖xstar‖ = 1) (hw : ‖w‖ = 1)
     (hpos : ∀ i, 0 < ⟪v i, w⟫)
     (hnot : xstar ∉ {z : E | ∃ θ : ι → ℝ, (∀ k, 0 ≤ θ k) ∧ z = ∑ k : ι, θ k • v k}) :
@@ -375,21 +382,23 @@ private theorem exists_separating_dual_of_notMem_cone [FiniteDimensional ℝ E] 
   · rw [inner_add_right, real_inner_smul_right, hd_eq]
     nlinarith [(real_inner_mem_Icc_of_norm_eq_one hxstar hw).2, hfu.trans hu_neg]
 
-/-- **Cone membership of the consensus limit:** for any nonnegative-weight spherical flow
-converging to `xstar` (`‖xstar‖ = 1`), if `x t₀` lies in an open hemisphere `{z | 0 < ⟪z, w⟫}`
-(`‖w‖ = 1`), then `xstar` lies in the convex cone generated by `{x t₀ k}` with coefficients
+/-- **Cone membership of the consensus limit:** in any complete real inner product space `E`, for
+any nonnegative-weight spherical flow converging to `xstar`, if `x t₀` lies in an open hemisphere
+`{z | 0 < ⟪z, w⟫}`, then `xstar` lies in the convex cone generated by `{x t₀ k}` with coefficients
 summing to at least `1`. -/
-theorem weighted_sphere_limit_mem_cone [FiniteDimensional ℝ E] [Nonempty ι]
+theorem weighted_sphere_limit_mem_cone [CompleteSpace E] [Nonempty ι]
     {x : ℝ → ι → E} {a : ℝ → ι → ι → ℝ}
     (hunit : ∀ t i, ‖x t i‖ = 1) (ha : ∀ t i j, 0 ≤ a t i j)
     (hx : ∀ t i, HasDerivAt (fun s => x s i)
       (sphereProj (x t i) (∑ j : ι, a t i j • x t j)) t)
-    {xstar w : E} (hxstar : ‖xstar‖ = 1) (hw : ‖w‖ = 1)
+    {xstar w : E}
     (htend : ∀ i : ι, Tendsto (fun t => x t i) atTop (𝓝 xstar))
     {t₀ : ℝ} (hpos : ∀ i, 0 < ⟪x t₀ i, w⟫) :
     ∃ θ : ι → ℝ, (∀ k, 0 ≤ θ k) ∧ 1 ≤ (∑ k : ι, θ k) ∧
       xstar = ∑ k : ι, θ k • x t₀ k := by
   obtain ⟨i₀⟩ := ‹Nonempty ι›
+  have hxstar : ‖xstar‖ = 1 := norm_eq_one_of_tendsto_unit hunit htend
+  obtain ⟨w, hw, hpos⟩ := unit_witness_of_pos_inner hpos
   have hmem : xstar ∈ {z : E | ∃ θ : ι → ℝ, (∀ k, 0 ≤ θ k) ∧ z = ∑ k : ι, θ k • x t₀ k} := by
     by_contra hnot
     obtain ⟨v', hv'_pos, hv'_star⟩ :=
@@ -413,24 +422,24 @@ theorem weighted_sphere_limit_mem_cone [FiniteDimensional ℝ E] [Nonempty ι]
     _ = ∑ k : ι, θ k := Finset.sum_congr rfl fun k _ => by
         rw [norm_smul, Real.norm_of_nonneg (hθ_nn k), hunit t₀ k, mul_one]
 
-private theorem weighted_sphere_exp_rate_deriv_nonneg [FiniteDimensional ℝ E] [Nonempty ι]
+private theorem weighted_sphere_exp_rate_deriv_nonneg [CompleteSpace E] [Nonempty ι]
     {x : ℝ → ι → E} {a : ℝ → ι → ι → ℝ} {a_min t₀ s : ℝ} {xstar : E} {i : ι}
-    (ha_min : 0 < a_min) (ha_lo : ∀ t i j, a_min ≤ a t i j) (hunit : ∀ t i, ‖x t i‖ = 1)
+    (ha_min : 0 ≤ a_min) (ha_lo : ∀ t i j, a_min ≤ a t i j) (hunit : ∀ t i, ‖x t i‖ = 1)
     (hx : ∀ t i, HasDerivAt (fun u => x u i)
       (sphereProj (x t i) (∑ j : ι, a t i j • x t j)) t)
-    (hxstar : ‖xstar‖ = 1) (htend : ∀ j : ι, Tendsto (fun t => x t j) atTop (𝓝 xstar))
+    (htend : ∀ j : ι, Tendsto (fun t => x t j) atTop (𝓝 xstar))
     (hα₀ : 0 < minCorr xstar (x t₀)) (hα_ge : minCorr xstar (x t₀) ≤ minCorr xstar (x s))
     (hmin_i : ∀ j, ⟪x s i, xstar⟫ ≤ ⟪x s j, xstar⟫) :
     (a_min * minCorr xstar (x t₀)) * (1 - ⟪x s i, xstar⟫) ≤
       ⟪sphereProj (x s i) (∑ j : ι, a s i j • x s j), xstar⟫ := by
-  have ha_nn (u : ℝ) (p q : ι) : 0 ≤ a u p q := ha_min.le.trans (ha_lo u p q)
+  have ha_nn (u : ℝ) (p q : ι) : 0 ≤ a u p q := ha_min.trans (ha_lo u p q)
   set α₀ := minCorr xstar (x t₀)
   set αs := ⟪x s i, xstar⟫
   have hαs_ge : α₀ ≤ αs := hα_ge.trans (minCorr_le xstar (x s) i)
   have hαs_pos : 0 < αs := hα₀.trans_le hαs_ge
   have hpos_s (j : ι) : 0 < ⟪x s j, xstar⟫ := hαs_pos.trans_le (hmin_i j)
   obtain ⟨θ, hθ_nn, hθ_sum, hθ_eq⟩ :=
-    weighted_sphere_limit_mem_cone hunit ha_nn hx hxstar hxstar htend hpos_s
+    weighted_sphere_limit_mem_cone hunit ha_nn hx htend hpos_s
   obtain ⟨j₀, _, hj₀⟩ :=
     Finset.exists_min_image Finset.univ (fun j => ⟪x s i, x s j⟫) Finset.univ_nonempty
   have hm_le : ⟪x s i, x s j₀⟫ ≤ αs := by
@@ -446,10 +455,10 @@ private theorem weighted_sphere_exp_rate_deriv_nonneg [FiniteDimensional ℝ E] 
             dsimp only [αs]
             rw [hθ_eq, inner_sum]
             exact Finset.sum_congr rfl fun k _ => (real_inner_smul_right _ _ _).symm
-  have hlb := hemisphere_minimizer_inner_ge (hunit s) ha_min.le (ha_lo s i)
+  have hlb := hemisphere_minimizer_inner_ge (hunit s) ha_min (ha_lo s i)
     hmin_i hα₀.le hαs_ge j₀
   rw [norm_sub_sq_of_unit (hunit s i) (hunit s j₀)] at hlb
-  have hκ_nn : 0 ≤ a_min * α₀ := mul_nonneg ha_min.le hα₀.le
+  have hκ_nn : 0 ≤ a_min * α₀ := mul_nonneg ha_min hα₀.le
   have heq : a_min * (α₀ / 2) * (2 * (1 - ⟪x s i, x s j₀⟫)) =
       (a_min * α₀) * (1 - ⟪x s i, x s j₀⟫) := by ring
   nlinarith
@@ -467,22 +476,22 @@ private theorem inf'_neg_mul_one_sub [Nonempty ι] {c : ℝ} (hc : 0 < c) (u : E
     have := minCorr_le u x i
     nlinarith
 
-/-- **Cone collapse, quantitative Step 2:** for a spherical trajectory
-`x_i'(t) = P_{x_i}(∑_j a_{ij}(t) x_j)` with `0 < a_min ≤ a t i j` converging to `xstar`
-(`‖xstar‖ = 1`), if `α₀ := minCorr xstar (x t₀) > 0`, then for all `t ≥ t₀`,
+/-- **Cone collapse, quantitative Step 2:** in any complete real inner product space `E`, for a
+spherical trajectory `x_i'(t) = P_{x_i}(∑_j a_{ij}(t) x_j)` with `0 ≤ a_min ≤ a t i j` converging
+to `xstar`, if `α₀ := minCorr xstar (x t₀) > 0`, then for all `t ≥ t₀`,
 `1 - minCorr xstar (x t) ≤ (1 - α₀) * exp (-(a_min * α₀) * (t - t₀))`. -/
-theorem weighted_sphere_exp_rate_of_pos_minCorr [FiniteDimensional ℝ E] [Nonempty ι]
+theorem weighted_sphere_exp_rate_of_pos_minCorr [CompleteSpace E] [Nonempty ι]
     {x : ℝ → ι → E} {a : ℝ → ι → ι → ℝ} {a_min : ℝ}
-    (ha_min : 0 < a_min) (ha_lo : ∀ t i j, a_min ≤ a t i j) (hunit : ∀ t i, ‖x t i‖ = 1)
+    (ha_min : 0 ≤ a_min) (ha_lo : ∀ t i j, a_min ≤ a t i j) (hunit : ∀ t i, ‖x t i‖ = 1)
     (hx : ∀ t i, HasDerivAt (fun s => x s i)
       (sphereProj (x t i) (∑ j : ι, a t i j • x t j)) t)
-    {xstar : E} (hxstar : ‖xstar‖ = 1)
+    {xstar : E}
     (htend : ∀ i : ι, Tendsto (fun t => x t i) atTop (𝓝 xstar))
     {t₀ : ℝ} (hα₀ : 0 < minCorr xstar (x t₀)) {t : ℝ} (ht : t₀ ≤ t) :
     1 - minCorr xstar (x t) ≤
       (1 - minCorr xstar (x t₀)) *
         Real.exp (-(a_min * minCorr xstar (x t₀)) * (t - t₀)) := by
-  have ha_nn (s : ℝ) (i j : ι) : 0 ≤ a s i j := ha_min.le.trans (ha_lo s i j)
+  have ha_nn (s : ℝ) (i j : ι) : 0 ≤ a s i j := ha_min.trans (ha_lo s i j)
   set α₀ := minCorr xstar (x t₀)
   let κ : ℝ := a_min * α₀
   have hpos0 (i : ι) : 0 < ⟪x t₀ i, xstar⟫ := (lt_minCorr_iff xstar (x t₀) 0).mp hα₀ i
@@ -515,7 +524,7 @@ theorem weighted_sphere_exp_rate_of_pos_minCorr [FiniteDimensional ℝ E] [Nonem
         dsimp only at h1
         rwa [add_zero, add_sub_cancel] at h1
       exact mul_nonneg hexp.le (sub_nonneg.mpr <|
-        weighted_sphere_exp_rate_deriv_nonneg ha_min ha_lo hunit hx hxstar htend hα₀ hα_ge hmin_i))
+        weighted_sphere_exp_rate_deriv_nonneg ha_min ha_lo hunit hx htend hα₀ hα_ge hmin_i))
   rw [inf'_neg_mul_one_sub (Real.exp_pos _) xstar (x t₀),
     inf'_neg_mul_one_sub (Real.exp_pos _) xstar (x t), sub_self, mul_zero, Real.exp_zero] at hstep
   have hmul : Real.exp (κ * (t - t₀)) * (1 - minCorr xstar (x t)) ≤ 1 - α₀ := by linarith
@@ -540,11 +549,11 @@ theorem weighted_sphere_cone_collapse [FiniteDimensional ℝ E] [Nonempty ι]
     (hunit : ∀ t i, ‖x t i‖ = 1)
     (hx : ∀ t i, HasDerivAt (fun s => x s i)
       (sphereProj (x t i) (∑ j : ι, a t i j • x t j)) t)
-    {w : E} (hw : ‖w‖ = 1) (hpos0 : ∀ i, 0 < ⟪x 0 i, w⟫) :
+    {w : E} (hpos0 : ∀ i, 0 < ⟪x 0 i, w⟫) :
     ∃ xstar : E, ‖xstar‖ = 1 ∧ ∃ C > 0, ∃ lam > 0, ∀ t ≥ 0, ∀ i : ι,
       ‖x t i - xstar‖ ≤ C * Real.exp (-lam * t) := by
   obtain ⟨xstar, hxstar, htend⟩ :=
-    weighted_sphere_cone_collapse_tendsto ha_min ha_lo ha_hi hunit hx hw hpos0
+    weighted_sphere_cone_collapse_tendsto ha_min ha_lo ha_hi hunit hx hpos0
   have hev : ∀ᶠ t : ℝ in atTop, ∀ i : ι, (1 / 2 : ℝ) < ⟪x t i, xstar⟫ := by
     rw [eventually_all]
     intro i
@@ -571,8 +580,8 @@ theorem weighted_sphere_cone_collapse [FiniteDimensional ℝ E] [Nonempty ι]
       exact Real.one_le_exp (by nlinarith)
     dsimp only [C]
     nlinarith
-  · have hrate := weighted_sphere_exp_rate_of_pos_minCorr ha_min ha_lo hunit hx
-      hxstar htend hα₀_pos hge
+  · have hrate := weighted_sphere_exp_rate_of_pos_minCorr ha_min.le ha_lo hunit hx
+      htend hα₀_pos hge
     have h1 : 1 - ⟪x t i, xstar⟫ ≤ 1 - minCorr xstar (x t) := by
       linarith [minCorr_le xstar (x t) i]
     have h3 : Real.exp (-(a_min * minCorr xstar (x t₀)) * (t - t₀)) ≤
@@ -620,12 +629,12 @@ private theorem abs_beta_inner_le (β : ℝ) {u v : E} (hu : ‖u‖ = 1) (hv : 
 
 /-- **Exponential cone collapse for normalized softmax self-attention (SA)** (following
 [Geshkovski2025]): in any finite-dimensional real inner product space `E`, if a spherical SA
-trajectory `x` starts in an open hemisphere `{z | 0 < ⟪z, w⟫}` (`‖w‖ = 1`), then all tokens
-converge exponentially to a common unit vector `xstar`. -/
+trajectory `x` starts in an open hemisphere `{z | 0 < ⟪z, w⟫}`, then all tokens converge
+exponentially to a common unit vector `xstar`. -/
 theorem sa_cone_collapse [FiniteDimensional ℝ E] [Nonempty ι] (β : ℝ)
     {x : ℝ → ι → E} (h0 : ∀ i, ‖x 0 i‖ = 1)
     (hx : ∀ t i, HasDerivAt (fun s => x s i) (saVel β (x t) i) t)
-    {w : E} (hw : ‖w‖ = 1) (hpos0 : ∀ i, 0 < ⟪x 0 i, w⟫) :
+    {w : E} (hpos0 : ∀ i, 0 < ⟪x 0 i, w⟫) :
     ∃ xstar : E, ‖xstar‖ = 1 ∧ ∃ C > 0, ∃ lam > 0, ∀ t ≥ 0, ∀ i : ι,
       ‖x t i - xstar‖ ≤ C * Real.exp (-lam * t) := by
   have hunit : ∀ t i, ‖x t i‖ = 1 := sa_sphere_invariant β hx h0
@@ -663,17 +672,17 @@ theorem sa_cone_collapse [FiniteDimensional ℝ E] [Nonempty ι] (β : ℝ)
         simp only [saVel_def, a, ← sphereProj_smul, Finset.smul_sum, mul_smul]
       rw [← hrew]
       exact hx t i)
-    hw hpos0
+    hpos0
 
 /-- **Exponential cone collapse for unnormalized self-attention (USA)** (following
 [Geshkovski2025]): in any finite-dimensional real inner product space `E`, if a spherical
-exponential USA trajectory `x` starts in an open hemisphere `{z | 0 < ⟪z, w⟫}` (`‖w‖ = 1`), then
-all tokens converge exponentially to a common unit vector `xstar`. -/
+exponential USA trajectory `x` starts in an open hemisphere `{z | 0 < ⟪z, w⟫}`, then all tokens
+converge exponentially to a common unit vector `xstar`. -/
 theorem usa_cone_collapse [FiniteDimensional ℝ E] [Nonempty ι] (β : ℝ)
     {x : ℝ → ι → E} (h0 : ∀ i, ‖x 0 i‖ = 1)
     (hx : ∀ t i, HasDerivAt (fun s => x s i)
       (usaVel (fun s => Real.exp (β * s)) (x t) i) t)
-    {w : E} (hw : ‖w‖ = 1) (hpos0 : ∀ i, 0 < ⟪x 0 i, w⟫) :
+    {w : E} (hpos0 : ∀ i, 0 < ⟪x 0 i, w⟫) :
     ∃ xstar : E, ‖xstar‖ = 1 ∧ ∃ C > 0, ∃ lam > 0, ∀ t ≥ 0, ∀ i : ι,
       ‖x t i - xstar‖ ≤ C * Real.exp (-lam * t) := by
   have hg'_cont : Continuous (fun s : ℝ => Real.exp (β * s)) :=
@@ -699,7 +708,7 @@ theorem usa_cone_collapse [FiniteDimensional ℝ E] [Nonempty ι] (β : ℝ)
         simp only [usaVel_def, a, Finset.smul_sum, mul_smul]
       rw [← hrew]
       exact hx t i)
-    hw hpos0
+    hpos0
 
 /-! ### High-dimensional a.s. clustering and Wendel lower bound -/
 
@@ -758,9 +767,9 @@ theorem sa_ae_exponential_clustering_of_le {d n : ℕ} (hn : 1 ≤ n) (hnd : n �
   have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp hn
   refine ae_expClustering_of_hemisphere hn hnd fun x₀ hx₀ hhemi => ?_
   rw [openHemisphereSet_def] at hhemi
-  obtain ⟨w, hw, hpos⟩ := hhemi
+  obtain ⟨w, _, hpos⟩ := hhemi
   rw [expClusteringSet_def]
-  exact sa_cone_collapse β (by simpa only [hinit x₀ hx₀] using hx₀) (hx x₀ hx₀) hw
+  exact sa_cone_collapse β (by simpa only [hinit x₀ hx₀] using hx₀) (hx x₀ hx₀)
     (by simpa only [hinit x₀ hx₀] using hpos)
 
 /-- **High-dimensional almost-sure exponential clustering for USA** (following [Geshkovski2025]):
@@ -776,9 +785,9 @@ theorem usa_ae_exponential_clustering_of_le {d n : ℕ} (hn : 1 ≤ n) (hnd : n 
   have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp hn
   refine ae_expClustering_of_hemisphere hn hnd fun x₀ hx₀ hhemi => ?_
   rw [openHemisphereSet_def] at hhemi
-  obtain ⟨w, hw, hpos⟩ := hhemi
+  obtain ⟨w, _, hpos⟩ := hhemi
   rw [expClusteringSet_def]
-  exact usa_cone_collapse β (by simpa only [hinit x₀ hx₀] using hx₀) (hx x₀ hx₀) hw
+  exact usa_cone_collapse β (by simpa only [hinit x₀ hx₀] using hx₀) (hx x₀ hx₀)
     (by simpa only [hinit x₀ hx₀] using hpos)
 
 /-- **Wendel clustering-probability lower bound for SA** (following [Geshkovski2025],
@@ -795,9 +804,9 @@ theorem wendelProb_le_sa_clustering_prob {d n : ℕ} (hd : 1 ≤ d) (hn : 1 ≤ 
   have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp hn
   refine wendelProb_le_expClustering_of_hemisphere hd hn fun x₀ hx₀ hhemi => ?_
   rw [openHemisphereSet_def] at hhemi
-  obtain ⟨w, hw, hpos⟩ := hhemi
+  obtain ⟨w, _, hpos⟩ := hhemi
   rw [expClusteringSet_def]
-  exact sa_cone_collapse β (by simpa only [hinit x₀ hx₀] using hx₀) (hx x₀ hx₀) hw
+  exact sa_cone_collapse β (by simpa only [hinit x₀ hx₀] using hx₀) (hx x₀ hx₀)
     (by simpa only [hinit x₀ hx₀] using hpos)
 
 /-- **Wendel clustering-probability lower bound for USA** (following [Geshkovski2025],
@@ -815,9 +824,9 @@ theorem wendelProb_le_usa_clustering_prob {d n : ℕ} (hd : 1 ≤ d) (hn : 1 ≤
   have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp hn
   refine wendelProb_le_expClustering_of_hemisphere hd hn fun x₀ hx₀ hhemi => ?_
   rw [openHemisphereSet_def] at hhemi
-  obtain ⟨w, hw, hpos⟩ := hhemi
+  obtain ⟨w, _, hpos⟩ := hhemi
   rw [expClusteringSet_def]
-  exact usa_cone_collapse β (by simpa only [hinit x₀ hx₀] using hx₀) (hx x₀ hx₀) hw
+  exact usa_cone_collapse β (by simpa only [hinit x₀ hx₀] using hx₀) (hx x₀ hx₀)
     (by simpa only [hinit x₀ hx₀] using hpos)
 
 /-! ### Non-vacuity witness -/
@@ -830,6 +839,6 @@ private example (β : ℝ) :
   sa_cone_collapse (ι := Fin 2) (E := ℝ) β (x := fun _ _ => (1 : ℝ))
     (fun _ => by norm_num)
     (fun t i => consensus_is_sa_solution β (by norm_num) t i)
-    (w := (1 : ℝ)) (by norm_num) (fun _ => by norm_num)
+    (w := (1 : ℝ)) (fun _ => by norm_num)
 
 end Cslib.MachineLearning.Transformers.GLPR

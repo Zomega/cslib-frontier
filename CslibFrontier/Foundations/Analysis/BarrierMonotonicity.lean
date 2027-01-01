@@ -14,7 +14,6 @@ import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Slope
 import Mathlib.Topology.Order.Basic
-import Mathlib.Topology.Order.Compact
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -152,22 +151,6 @@ theorem monotoneOn_Ici_of_barrier_deriv_nonneg {f : ℝ → ℝ} (hf : Continuou
   have hf1 : 0 < f t₁ := lt_of_lt_of_le hf0
     (le_of_barrier_deriv_nonneg hf ht₁ hf0 fun tstar ε ht _ => hbar 0 tstar ε le_rfl ht)
   exact le_of_barrier_deriv_nonneg hf ht₁₂ hf1 fun tstar ε ht _ => hbar t₁ tstar ε ht₁ ht
-
-/-- Continuity of a finite pointwise minimum `a ↦ s.inf' hs (fun i => f i a)`. -/
-theorem continuous_finset_inf' {ι α : Type*} [TopologicalSpace α] {s : Finset ι}
-    (hs : s.Nonempty) {f : ι → α → ℝ} (hf : ∀ i ∈ s, Continuous (f i)) :
-    Continuous (fun a => s.inf' hs (fun i => f i a)) := by
-  classical
-  induction hs using Finset.Nonempty.cons_induction with
-  | singleton i =>
-    simpa only [Finset.inf'_singleton] using hf i (Finset.mem_singleton_self i)
-  | cons i t hit ht ih =>
-    have h1 : Continuous (f i) := hf i (Finset.mem_cons_self i t)
-    have h2 : Continuous (fun a => t.inf' ht (fun j => f j a)) :=
-      ih fun j hj => hf j (Finset.mem_cons_of_mem hj)
-    convert h1.min h2 using 1
-    ext a
-    exact Finset.inf'_cons ht (fun j => f j a)
 
 private theorem exists_global_min_finset {ι : Type*} [Finite ι] [Nonempty ι]
     {g : ι → ℝ → ℝ} {a b : ℝ} (hab : a ≤ b)
