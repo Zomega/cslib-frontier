@@ -38,8 +38,9 @@ limit stack tracked in #25617; the follow-up drift and concentration/ODE layers 
 * **Macroscopic order parameters and PSD cone (`OrderIdx`, `OrderParams`, `opCov`, `IsValidOP`):**
   encodes `m = (R, Q, T, v*, v)` as a finite-index function type `OrderIdx K M → ℝ` (inheriting
   the `ℓ_∞` normed space, completeness, and Borel structure without new instances), defines the
-  block covariance matrix `opCov m = Matrix.fromBlocks (opQ m) (opR m) (opR m)ᵀ (opT m)` on
-  `Fin K ⊕ Fin M`, and proves entrywise Cauchy–Schwarz bounds, conical convexity, and topological
+  block Gram matrix `opCov m = Matrix.fromBlocks (opQ m) (opR m) (opR m)ᵀ (opT m)` on
+  `Fin K ⊕ Fin M` (which represents the joint local-field covariance `W Cov(x) Wᵀ` when
+  `Cov(x) = I`), and proves entrywise Cauchy–Schwarz bounds, conical convexity, and topological
   closedness of the physical PSD cone `IsValidOP`.
 * **Microscopic realization and exact one-step updates (`orderParamsOf`,
   `exists_weights_of_isValidOP`, `opR_orderParamsOf_sgdStep`, `opQ_orderParamsOf_sgdStep`,
@@ -58,8 +59,9 @@ limit stack tracked in #25617; the follow-up drift and concentration/ODE layers 
   `Cslib.MachineLearning.OnlineSGD.sgdStep`: pre-activations, network outputs, noisy teacher
   labels, half-squared sample loss, and single-step one-pass SGD update.
 * `Cslib.MachineLearning.OnlineSGD.OrderParams`, `Cslib.MachineLearning.OnlineSGD.opCov`,
-  `Cslib.MachineLearning.OnlineSGD.IsValidOP`: macroscopic order-parameter state space, block
-  covariance matrix, and physical PSD cone.
+  `Cslib.MachineLearning.OnlineSGD.IsValidOP`: macroscopic order-parameter state space, block Gram
+  matrix (`W Wᵀ`, equal to the local-field covariance `W Cov(x) Wᵀ` when `Cov(x) = I`), and
+  physical PSD cone.
 * `Cslib.MachineLearning.OnlineSGD.orderParamsOf`: microscopic-to-macroscopic order-parameter map.
 
 ## Main results
@@ -429,8 +431,10 @@ theorem norm_orderParams_le_iff {K M : ℕ} {m : OrderParams K M} {B : ℝ} (hB 
     · exact hvS n
     · exact hv i
 
-/-- Joint `(Fin K ⊕ Fin M) × (Fin K ⊕ Fin M)` block covariance matrix
-`C(m) = [[Q, R], [Rᵀ, T]]` of the student and teacher local fields `(λ, ρ)`. -/
+/-- Joint `(Fin K ⊕ Fin M) × (Fin K ⊕ Fin M)` block Gram matrix
+`C(m) = [[Q, R], [Rᵀ, T]]` (`W Wᵀ` for the scaled stacked weight matrix `W`); this equals the
+joint covariance `W Cov(x) Wᵀ` of the student and teacher local fields `(λ, ρ)` when
+`Cov(x) = I`. -/
 def opCov {K M : ℕ} (m : OrderParams K M) : Matrix (Fin K ⊕ Fin M) (Fin K ⊕ Fin M) ℝ :=
   Matrix.fromBlocks (opQ m) (opR m) (opR m)ᵀ (opT m)
 
@@ -616,41 +620,18 @@ theorem exists_weights_of_isValidOP {K M N : ℕ} (hKM : K + M ≤ N)
     {m : OrderParams K M} (hm : IsValidOP m) :
     ∃ (θ : NetWeights K N) (θStar : NetWeights M N), orderParamsOf θ θStar = m := by
   obtain ⟨u, hu⟩ := hm.exists_gram_vectors finSumFinEquiv
-  let pad : Fin K ⊕ Fin M → Fin N → ℝ := fun a j =>
-    if hj : j.val < K + M then Real.sqrt (N : ℝ) * u a ⟨j.val, hj⟩ else 0
-  have hdot : ∀ a b : Fin K ⊕ Fin M, (pad a ⬝ᵥ pad b) / (N : ℝ) = opCov m a b := by
+  let emb := LinearIsometry.piLpExtendByZero (2 : ENNReal) ℝ ℝ (Fin.castLEEmb hKM)
+  let pad : Fin K ⊕ Fin M → EuclideanSpace ℝ (Fin N) := fun a => Real.sqrt (N : ℝ) • emb (u a)
+  have hdot : ∀ a b : Fin K ⊕ Fin M, ((pad a).ofLp ⬝ᵥ (pad b).ofLp) / (N : ℝ) = opCov m a b := by
     intro a b
     have hN : 0 < N := lt_of_le_of_lt (Nat.zero_le _) (lt_of_lt_of_le (finSumFinEquiv a).isLt hKM)
     have hNpos : (0 : ℝ) < (N : ℝ) := Nat.cast_pos.mpr hN
-    have hsum : ∑ j : Fin N, pad a j * pad b j =
-        ∑ r : Fin (K + M), (N : ℝ) * (u a r * u b r) := by
-      rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun j : Fin N => j.val < K + M)]
-      have hrest : ∑ j ∈ Finset.univ.filter (fun j : Fin N => ¬ j.val < K + M),
-          pad a j * pad b j = 0 :=
-        Finset.sum_eq_zero fun j hj => by simp [pad, (Finset.mem_filter.mp hj).2]
-      rw [hrest, add_zero]
-      refine Finset.sum_bij (fun j hj => (⟨j.val, (Finset.mem_filter.mp hj).2⟩ : Fin (K + M)))
-        (fun _ _ => Finset.mem_univ _) ?_ ?_ ?_
-      · intro j₁ _ j₂ _ h
-        exact Fin.ext (Fin.mk.inj h)
-      · intro r _
-        exact ⟨⟨r.val, lt_of_lt_of_le r.isLt hKM⟩,
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, r.isLt⟩, rfl⟩
-      · intro j hj
-        have hjl : j.val < K + M := (Finset.mem_filter.mp hj).2
-        simp only [pad, hjl, ↓reduceDIte]
-        have hsq : Real.sqrt (N : ℝ) * Real.sqrt (N : ℝ) = (N : ℝ) :=
-          Real.mul_self_sqrt hNpos.le
-        calc Real.sqrt (N : ℝ) * u a ⟨j.val, hjl⟩ * (Real.sqrt (N : ℝ) * u b ⟨j.val, hjl⟩)
-            = (Real.sqrt (N : ℝ) * Real.sqrt (N : ℝ)) *
-                (u a ⟨j.val, hjl⟩ * u b ⟨j.val, hjl⟩) := by ring
-          _ = (N : ℝ) * (u a ⟨j.val, hjl⟩ * u b ⟨j.val, hjl⟩) := by rw [hsq]
-    change (∑ j : Fin N, pad a j * pad b j) / (N : ℝ) = opCov m a b
-    rw [hsum, ← Finset.mul_sum, mul_div_cancel_left₀ _ hNpos.ne']
-    have hab := hu a b
-    rw [EuclideanSpace.inner_eq_star_dotProduct] at hab
-    simpa [dotProduct, star_trivial, mul_comm] using hab
-  refine ⟨⟨opV m, fun i => pad (Sum.inl i)⟩, ⟨opVStar m, fun n => pad (Sum.inr n)⟩, ?_⟩
+    have hinner : (pad a).ofLp ⬝ᵥ (pad b).ofLp = inner ℝ (pad a) (pad b) := by
+      rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct_comm]
+    rw [hinner, inner_smul_left, inner_smul_right, emb.inner_map_map, hu a b, conj_trivial,
+      ← mul_assoc, Real.mul_self_sqrt hNpos.le, mul_div_cancel_left₀ _ hNpos.ne']
+  refine ⟨⟨opV m, fun i => (pad (Sum.inl i)).ofLp⟩,
+    ⟨opVStar m, fun n => (pad (Sum.inr n)).ofLp⟩, ?_⟩
   refine orderParams_ext ?_ ?_ ?_ rfl rfl
   · ext i n
     simpa [opCov_def] using hdot (Sum.inl i) (Sum.inr n)
@@ -667,16 +648,13 @@ theorem opR_orderParamsOf_sgdStep {K M N : ℕ} (g g' : ℝ → ℝ) (p : SgdPar
       opR (orderParamsOf θ θStar) i n -
         (1 / (N : ℝ)) * (p.ηw * θ.v i * sgdErr g θ θStar p.σ x ζ *
           g' (localField (θ.w i) x) * localField (θStar.w n) x) := by
-  simp only [opR_orderParamsOf, sgdStep, localField, dotProduct]
+  simp only [opR_orderParamsOf, sgdStep]
   set c : ℝ := p.ηw / Real.sqrt (N : ℝ) * θ.v i *
-    g' ((∑ a, θ.w i a * x a) / Real.sqrt (N : ℝ)) * sgdErr g θ θStar p.σ x ζ
-  have hsum : ∑ a : Fin N, (θ.w i a - c * x a) * θStar.w n a =
-      (∑ a : Fin N, θ.w i a * θStar.w n a) - c * ∑ a : Fin N, θStar.w n a * x a := by
-    rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun a _ => by ring
-  rw [hsum, sub_div]
+    g' (localField (θ.w i) x) * sgdErr g θ θStar p.σ x ζ
+  change ((θ.w i - c • x) ⬝ᵥ θStar.w n) / (N : ℝ) = _
+  rw [sub_dotProduct, smul_dotProduct, smul_eq_mul, dotProduct_comm x, sub_div]
   congr 1
-  simp only [c]
+  simp only [c, localField]
   ring
 
 /-- Exact algebraic one-step update of the student-student overlap `Q` under `sgdStep`, valid for
@@ -701,19 +679,16 @@ theorem opQ_orderParamsOf_sgdStep {K M N : ℕ} (g g' : ℝ → ℝ) (p : SgdPar
   have hNpos : (0 : ℝ) < (N : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hN)
   have hsq : Real.sqrt (N : ℝ) ^ 2 = (N : ℝ) := Real.sq_sqrt hNpos.le
   have hsq_ne : Real.sqrt (N : ℝ) ≠ 0 := (Real.sqrt_pos.mpr hNpos).ne'
-  simp only [opQ_orderParamsOf, sgdStep, localField, dotProduct]
+  simp only [opQ_orderParamsOf, sgdStep]
   set Δ := sgdErr g θ θStar p.σ x ζ
-  set gi := g' ((∑ a, θ.w i a * x a) / Real.sqrt (N : ℝ))
-  set gk := g' ((∑ a, θ.w k a * x a) / Real.sqrt (N : ℝ))
+  set gi := g' (localField (θ.w i) x)
+  set gk := g' (localField (θ.w k) x)
   set ci := p.ηw / Real.sqrt (N : ℝ) * θ.v i * gi * Δ
   set ck := p.ηw / Real.sqrt (N : ℝ) * θ.v k * gk * Δ
-  have hsum : ∑ a : Fin N, (θ.w i a - ci * x a) * (θ.w k a - ck * x a) =
-      (∑ a, θ.w i a * θ.w k a) - ci * (∑ a, θ.w k a * x a) -
-        ck * (∑ a, θ.w i a * x a) + ci * ck * (∑ a, x a * x a) := by
-    simp only [Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun a _ => by ring
-  rw [hsum]
-  simp only [ci, ck]
+  change ((θ.w i - ci • x) ⬝ᵥ (θ.w k - ck • x)) / (N : ℝ) = _
+  rw [sub_dotProduct, dotProduct_sub, dotProduct_sub, smul_dotProduct, dotProduct_smul,
+    smul_dotProduct, dotProduct_smul, dotProduct_comm x (θ.w k)]
+  simp only [smul_eq_mul, ci, ck, localField]
   field_simp [hNpos.ne', hsq_ne]
   ring_nf
   rw [hsq]
