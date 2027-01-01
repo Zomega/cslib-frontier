@@ -399,7 +399,7 @@ theorem distKernelMat_sub_distLinMat_eq {n p : ℕ} (f : ℝ → ℝ)
 /-- Deterministic `L²` operator-norm bound on the off-diagonal third-order Taylor remainder
 `distTaylorRem f Γ x`. -/
 theorem l2_opNorm_distTaylorRem_le {n p : ℕ} {f : ℝ → ℝ} {Γ : Matrix (Fin p) (Fin p) ℝ}
-    {x : Fin n → Fin p → ℝ} {δ M₃ : ℝ} (hM₃ : 0 ≤ M₃)
+    {x : Fin n → Fin p → ℝ} {δ M₃ : ℝ}
     (htay : ∀ t : ℝ, |t - 2 * normTrace Γ| ≤ 4 * δ →
       |f t - (f (2 * normTrace Γ) + deriv f (2 * normTrace Γ) * (t - 2 * normTrace Γ) +
         iteratedDeriv 2 f (2 * normTrace Γ) / 2 * (t - 2 * normTrace Γ) ^ 2)| ≤
@@ -413,13 +413,31 @@ theorem l2_opNorm_distTaylorRem_le {n p : ℕ} {f : ℝ → ℝ} {Γ : Matrix (F
     simp [h0]
   · have hδ : 0 ≤ δ :=
       (abs_nonneg _).trans (hG ⟨0, Nat.pos_of_ne_zero hn⟩ ⟨0, Nat.pos_of_ne_zero hn⟩)
+    have hM₃_mul : ∀ u : ℝ, |u| ≤ 4 * δ → M₃ / 6 * |u| ^ 3 ≤ M₃ / 6 * (4 * δ) ^ 3 := by
+      intro u hu
+      rcases hδ.eq_or_lt with rfl | hδpos
+      · have hu0 : |u| = 0 := le_antisymm (by linarith) (abs_nonneg u)
+        simp [hu0]
+      · have h0 := (abs_nonneg _).trans (htay (2 * normTrace Γ + 4 * δ) (by
+          rw [add_sub_cancel_left, abs_of_pos (by positivity)]))
+        rw [add_sub_cancel_left, abs_of_pos (by positivity)] at h0
+        have hM₃ : 0 ≤ M₃ := by nlinarith [pow_pos (show 0 < 4 * δ by positivity) 3]
+        exact mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (abs_nonneg _) hu 3) (by positivity)
     rw [← Matrix.l2_opNorm_toEuclideanCLM]
     simpa only [Fintype.card_fin] using
       Matrix.opNorm_toEuclideanCLM_le_of_abs_entry (E := distTaylorRem f Γ x)
         (b := M₃ / 6 * (4 * δ) ^ 3) fun i j => by
           by_cases hij : i = j
           · simp only [distTaylorRem_apply, hij, ↓reduceIte, abs_zero]
-            positivity
+            have h0 := (abs_nonneg _).trans (htay (2 * normTrace Γ) (by
+              rw [sub_self, abs_zero]
+              linarith))
+            rw [sub_self, abs_zero] at h0
+            have h1 := hM₃_mul 0 (by
+              rw [abs_zero]
+              linarith)
+            rw [abs_zero] at h1
+            exact h0.trans h1
           · simp only [distTaylorRem_apply, ite_eq_right hij]
             have hψ : ∀ k : Fin n, |normFluctVec Γ x k| ≤ δ := fun k => by
               simpa [normFluctVec_apply, scaledGramMat_apply] using hG k k
@@ -441,7 +459,7 @@ theorem l2_opNorm_distTaylorRem_le {n p : ℕ} {f : ℝ → ℝ} {Γ : Matrix (F
                     linarith [abs_add_le (normFluctVec Γ x i) (normFluctVec Γ x j)]
                 _ ≤ 4 * δ := by linarith [hψ i, hψ j]
             exact (htay ((∑ a : Fin p, (x i a - x j a) ^ 2) / (p : ℝ)) hu_le).trans
-              (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (abs_nonneg _) hu_le 3) (by positivity))
+              (hM₃_mul _ hu_le)
 
 /-- Deterministic `L²` operator-norm bound for Euclidean-distance kernel linearization: under
 uniform Gram entry concentration `|G_{ij} - δ_{ij} τ_p| ≤ δ` and a local third-order Taylor bound
@@ -450,7 +468,6 @@ on `[2 τ_p - 4 δ, 2 τ_p + 4 δ]`,
 2 |f''(2 τ_p)| (s_p + δ²)`. -/
 theorem l2_opNorm_distKernelMat_sub_distLinMat_le {n p : ℕ} {f : ℝ → ℝ}
     {Γ : Matrix (Fin p) (Fin p) ℝ} (hΓ : Γ.IsHermitian) {x : Fin n → Fin p → ℝ} {δ M₃ : ℝ}
-    (hM₃ : 0 ≤ M₃)
     (htay : ∀ t : ℝ, |t - 2 * normTrace Γ| ≤ 4 * δ →
       |f t - (f (2 * normTrace Γ) + deriv f (2 * normTrace Γ) * (t - 2 * normTrace Γ) +
         iteratedDeriv 2 f (2 * normTrace Γ) / 2 * (t - 2 * normTrace Γ) ^ 2)| ≤
@@ -509,36 +526,31 @@ theorem l2_opNorm_distKernelMat_sub_distLinMat_le {n p : ℕ} {f : ℝ → ℝ}
     rw [distKernelMat_sub_distLinMat_eq f Γ x]
     have htri : ‖T₁ + T₂ + T₃ + T₄‖ ≤ ‖T₁‖ + ‖T₂‖ + ‖T₃‖ + ‖T₄‖ := by
       linarith [norm_add_le (T₁ + T₂ + T₃) T₄, norm_add_le (T₁ + T₂) T₃, norm_add_le T₁ T₂]
-    linarith [l2_opNorm_distTaylorRem_le hM₃ htay hG]
+    linarith [l2_opNorm_distTaylorRem_le htay hG]
 
-/-- Weyl eigenvalue perturbation for Euclidean-distance kernel linearization: every eigenvalue of
-`distKernelMat f x` is within `‖distKernelMat f x - distLinMat f Γ x‖` of the corresponding
-eigenvalue of `distLinMat f Γ x`. -/
-theorem abs_eigenvalues_distKernelMat_sub_distLinMat_le {n p : ℕ} (f : ℝ → ℝ)
-    (Γ : Matrix (Fin p) (Fin p) ℝ) (x : Fin n → Fin p → ℝ) (k : Fin n) :
+/-- Combined Weyl eigenvalue perturbation bound for Euclidean-distance kernel linearization: under
+uniform Gram entry concentration `|G_{ij} - δ_{ij} τ_p| ≤ δ` and a local third-order Taylor bound
+on `[2 τ_p - 4 δ, 2 τ_p + 4 δ]`, every eigenvalue of `distKernelMat f x` is within the explicit
+four-term linearization error bound of the corresponding eigenvalue of `distLinMat f Γ x`. -/
+theorem abs_eigenvalues_distKernelMat_sub_distLinMat_le {n p : ℕ} {f : ℝ → ℝ}
+    {Γ : Matrix (Fin p) (Fin p) ℝ} (hΓ : Γ.IsHermitian) {x : Fin n → Fin p → ℝ} {δ M₃ : ℝ}
+    (htay : ∀ t : ℝ, |t - 2 * normTrace Γ| ≤ 4 * δ →
+      |f t - (f (2 * normTrace Γ) + deriv f (2 * normTrace Γ) * (t - 2 * normTrace Γ) +
+        iteratedDeriv 2 f (2 * normTrace Γ) / 2 * (t - 2 * normTrace Γ) ^ 2)| ≤
+        M₃ / 6 * |t - 2 * normTrace Γ| ^ 3)
+    (hG : ∀ i j : Fin n,
+      |scaledGramMat x i j - if i = j then normTrace Γ else 0| ≤ δ) (k : Fin n) :
+    let τ := normTrace Γ
+    let c₂ := iteratedDeriv 2 f (2 * τ)
     |(isHermitian_distKernelMat f x).eigenvalues k -
       (isHermitian_distLinMat f Γ x).eigenvalues k| ≤
-      ‖distKernelMat f x - distLinMat f Γ x‖ := by
-  have hA := isHermitian_distKernelMat f x
-  have hB := isHermitian_distLinMat f Γ x
-  have hweyl := Cslib.ForMathlib.Matrix.IsHermitian.weyl_abs_sub_le hB (hA.sub hB)
-    (M := ‖distKernelMat f x - distLinMat f Γ x‖) (fun v => by
-      calc |RCLike.re (inner ℝ v (Matrix.toEuclideanLin (distKernelMat f x - distLinMat f Γ x) v))|
-          = |inner ℝ v (Matrix.toEuclideanLin (distKernelMat f x - distLinMat f Γ x) v)| := by simp
-        _ ≤ ‖v‖ * ‖Matrix.toEuclideanLin (distKernelMat f x - distLinMat f Γ x) v‖ :=
-            abs_real_inner_le_norm _ _
-        _ ≤ ‖v‖ * (‖distKernelMat f x - distLinMat f Γ x‖ * ‖v‖) :=
-            mul_le_mul_of_nonneg_left
-              ((distKernelMat f x - distLinMat f Γ x).l2_opNorm_mulVec v.ofLp) (norm_nonneg v)
-        _ = ‖distKernelMat f x - distLinMat f Γ x‖ * ‖v‖ ^ 2 := by ring)
-    ((Fintype.equivOfCardEq (Fintype.card_fin (Fintype.card (Fin n)))).symm k)
-  have hadd : (hB.add (hA.sub hB)).eigenvalues₀
-      ((Fintype.equivOfCardEq (Fintype.card_fin (Fintype.card (Fin n)))).symm k) =
-      hA.eigenvalues₀
-        ((Fintype.equivOfCardEq (Fintype.card_fin (Fintype.card (Fin n)))).symm k) := by
-    congr 1
-    exact add_sub_cancel _ _
-  simpa only [Matrix.IsHermitian.eigenvalues, hadd] using hweyl
+      2 * |c₂| * ‖hadamardSqCentered Γ x‖ +
+        4 * |c₂| * δ * ‖scaledGramOffDiag x‖ +
+        (n : ℝ) * (M₃ / 6 * (4 * δ) ^ 3) +
+        2 * |c₂| * (normTraceSq Γ + δ ^ 2) :=
+  (Cslib.ForMathlib.Matrix.IsHermitian.weyl_abs_sub_le_l2_opNorm
+    (isHermitian_distKernelMat f x) (isHermitian_distLinMat f Γ x) k).trans
+    (l2_opNorm_distKernelMat_sub_distLinMat_le hΓ htay hG)
 
 end ErrorBoundAndWeyl
 
@@ -568,8 +580,8 @@ private example :
       simp [scaledGramMat_apply, normTrace_def, x, Γ, dotProduct, Matrix.trace,
         Pi.single_apply, abs_le] <;>
       linarith
-  have hop := l2_opNorm_distKernelMat_sub_distLinMat_le (f := f) (x := x) (δ := 1) (M₃ := 0)
-    Matrix.isHermitian_one le_rfl (fun t _ => by simp [f, hd1, hd2]) hG
-  exact (abs_eigenvalues_distKernelMat_sub_distLinMat_le f Γ x k).trans (by simpa [hd2] using hop)
+  simpa [hd2] using abs_eigenvalues_distKernelMat_sub_distLinMat_le
+    (f := f) (x := x) (δ := 1) (M₃ := 0) Matrix.isHermitian_one (fun t _ => by simp [f, hd1, hd2])
+    hG k
 
 end Cslib.MachineLearning.Kernel.RandomMatrix
