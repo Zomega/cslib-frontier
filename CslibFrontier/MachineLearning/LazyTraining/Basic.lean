@@ -530,7 +530,7 @@ theorem linFlowVel_lipschitz {R : F → ℝ} (h : E → F) (w₀ : E) (α : ℝ)
 
 /-- Extract uniform derivative and Lipschitz bounds on `closedBall w₀ r` in a finite-dimensional
 domain from differentiability of `h` and local Lipschitzness of `fderiv ℝ h`. -/
-private theorem ball_bounds_of_locLip {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+theorem ball_bounds_of_locLip {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     [FiniteDimensional ℝ E] [NormedAddCommGroup F] [NormedSpace ℝ F]
     {h : E → F} (hh : Differentiable ℝ h) (hDh : LocallyLipschitz (fderiv ℝ h))
     (w₀ : E) {r : ℝ} (hr : 0 ≤ r) :
