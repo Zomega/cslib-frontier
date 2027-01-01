@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.EqMin
+import CslibFrontier.Foundations.Geometry.SphereProjection
 
 /-!
 # G3: the switch lemma
@@ -198,7 +199,9 @@ theorem switch_bound {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E
   have hbad (i : Fin d) (x : E) (hgi : ¬ ⟪a, b i⟫ < 1) (hZ : ⟪a, x⟫ ≤ 0) (hi : 0 ≤ ⟪b i, x⟫) :
       ⟪a, x⟫ = 0 := by
     have h1 : ⟪a, b i⟫ ≤ 1 := by simpa [ha, hb i] using real_inner_le_norm a (b i)
-    rw [eq_of_inner_eq_one ha (hb i) (h1.antisymm (not_lt.mp hgi))] at hi
+    have hba : b i = a :=
+      (Cslib.ForMathlib.eq_of_unit_inner_eq_one ha (hb i) (h1.antisymm (not_lt.mp hgi))).symm
+    rw [hba] at hi
     exact hZ.antisymm hi
   have hnullU {S A : Set E} (h : S ⊆ {x | ⟪a, x⟫ = 0} ∪ A) : μ.real S ≤ μ.real A :=
     calc _ ≤ μ.real ({x | ⟪a, x⟫ = 0} ∪ A) := measureReal_mono h (measure_ne_top _ _)
