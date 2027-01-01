@@ -11,12 +11,10 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Topology.Algebra.InfiniteSum.Defs
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.InfiniteSum.Real
 
 /-!
 # Quantitative comparison bounds for real power sums
@@ -24,8 +22,6 @@ import Mathlib.Topology.Algebra.InfiniteSum.Real
 Elementary, measure-free two-sided mean-value comparison bounds for finite and infinite real power
 sums `∑ (i + 1)^p`:
 
-* `Cslib.ForMathlib.Real.rpow_step_bounds`: mean-value comparison on `[m, m + 1]` for `t ↦ t ^ p`
-  (`p ≤ 0`, `p ≠ -1`, `m ≥ 1`).
 * `Cslib.ForMathlib.Real.sum_range_rpow_neg_one_add_le`: finite tail upper bound
   `∑_{k < K} (D + 1 + k)^{-(1 + α)} ≤ α⁻¹ * D^{-α}` for `α > 0` and `D ≥ 1`.
 * `Cslib.ForMathlib.Real.summable_rpow_neg_one_add_and_tsum_bounds`: summability and exact
@@ -45,7 +41,7 @@ namespace Cslib.ForMathlib.Real
 
 /-- Mean-value comparison on `[m, m + 1]` for `t ↦ t ^ p` (`p ≤ 0`, `p ≠ -1`, `m ≥ 1`):
 `(m + 1)^p ≤ (p + 1)⁻¹ * ((m + 1)^{p + 1} - m^{p + 1}) ≤ m^p`. -/
-theorem rpow_step_bounds {p : ℝ} (hp : p ≤ 0) (hp1 : p ≠ -1) {m : ℕ} (hm : 1 ≤ m) :
+private theorem rpow_step_bounds {p : ℝ} (hp : p ≤ 0) (hp1 : p ≠ -1) {m : ℕ} (hm : 1 ≤ m) :
     ((m + 1 : ℕ) : ℝ) ^ p ≤
         (p + 1)⁻¹ * (((m + 1 : ℕ) : ℝ) ^ (p + 1) - (m : ℝ) ^ (p + 1)) ∧
       (p + 1)⁻¹ * (((m + 1 : ℕ) : ℝ) ^ (p + 1) - (m : ℝ) ^ (p + 1)) ≤
@@ -139,25 +135,24 @@ theorem summable_rpow_neg_one_add_and_tsum_bounds {α : ℝ} (hα : 0 < α) {D :
 theorem summable_succ_rpow_neg_one_add {α : ℝ} (hα : 0 < α) :
     Summable (fun i : ℕ => ((i + 1 : ℕ) : ℝ) ^ (-(1 + α))) ∧
       ∑' i : ℕ, ((i + 1 : ℕ) : ℝ) ^ (-(1 + α)) ≤ 1 + α⁻¹ := by
-  have hrange : ∀ K : ℕ, ∑ i ∈ Finset.range K, ((i + 1 : ℕ) : ℝ) ^ (-(1 + α)) ≤ 1 + α⁻¹ :=
-    fun K => by
-      cases K with
-      | zero =>
-        simp only [Finset.range_zero, Finset.sum_empty]
-        positivity
-      | succ K =>
-        rw [Finset.sum_range_succ']
-        have h0 : ((0 + 1 : ℕ) : ℝ) ^ (-(1 + α)) = 1 := by simp
-        have ht : ∑ i ∈ Finset.range K, ((i + 1 + 1 : ℕ) : ℝ) ^ (-(1 + α)) ≤ α⁻¹ := by
-          have h := sum_range_rpow_neg_one_add_le hα (D := 1) le_rfl K
-          simp only [Nat.cast_one, Real.one_rpow, mul_one] at h
-          refine (le_of_eq (Finset.sum_congr rfl fun i _ => ?_)).trans h
-          congr 2
-          omega
-        rw [h0]
-        linarith
-  have hs := summable_of_sum_range_le (fun i => Real.rpow_nonneg (Nat.cast_nonneg _) _) hrange
-  exact ⟨hs, le_of_tendsto hs.hasSum.tendsto_sum_nat (Eventually.of_forall hrange)⟩
+  have h := summable_rpow_neg_one_add_and_tsum_bounds hα (D := 1) le_rfl
+  have htail_eq : (fun k : ℕ => ((1 + 1 + k : ℕ) : ℝ) ^ (-(1 + α))) =
+      (fun k : ℕ => ((k + 1 + 1 : ℕ) : ℝ) ^ (-(1 + α))) := by
+    funext k
+    congr 2
+    omega
+  have hsum_tail : Summable (fun k : ℕ => ((k + 1 + 1 : ℕ) : ℝ) ^ (-(1 + α))) :=
+    htail_eq ▸ h.1
+  have hsum : Summable (fun i : ℕ => ((i + 1 : ℕ) : ℝ) ^ (-(1 + α))) :=
+    (summable_nat_add_iff (f := fun i : ℕ => ((i + 1 : ℕ) : ℝ) ^ (-(1 + α))) 1).mp hsum_tail
+  refine ⟨hsum, ?_⟩
+  rw [hsum.tsum_eq_zero_add]
+  have h0 : ((0 + 1 : ℕ) : ℝ) ^ (-(1 + α)) = 1 := by simp
+  have hup : ∑' k : ℕ, ((k + 1 + 1 : ℕ) : ℝ) ^ (-(1 + α)) ≤ α⁻¹ := by
+    rw [← htail_eq]
+    simpa using h.2.2.1
+  rw [h0]
+  linarith
 
 /-- Prefix power-sum upper bound: for every `p > -1` and `n : ℕ`,
 `∑_{i < n} (i + 1)^p ≤ (1 + (p + 1)⁻¹) * n^{p + 1}`. -/
