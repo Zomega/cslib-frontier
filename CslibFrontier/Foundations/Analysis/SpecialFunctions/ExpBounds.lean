@@ -58,7 +58,6 @@ A tail bound `c exp (-(a n))` with `c ≤ K` is at most `δ` once `n ≥ log (K 
 * `Cslib.ForMathlib.Real.tendsto_mul_exp_neg_mul_of_exp`: rewriting `exp (-(n f(n) - log n))` as
   `n exp (-(n f(n)))` transfers limits along any target filter.
 * `Cslib.ForMathlib.Real.tendsto_log_pow_div_natCast`: `(log n) ^ m / n → 0` as `n → ∞`.
-* `Cslib.ForMathlib.Real.tendsto_log_pow_div_pow_natCast`: `(log n) ^ m / n ^ k → 0` for `k ≥ 1`.
 -/
 
 public section
@@ -222,19 +221,5 @@ theorem tendsto_log_pow_div_natCast (m : ℕ) :
     Tendsto (fun n : ℕ => Real.log n ^ m / (n : ℝ)) atTop (𝓝 0) := by
   simpa only [Function.comp_def, one_mul, add_zero] using
     (Real.tendsto_pow_log_div_mul_add_atTop 1 0 m one_ne_zero).comp tendsto_natCast_atTop_atTop
-
-/-- `(log n) ^ m / n ^ k → 0` as `n → ∞` for every `m : ℕ` and `k ≥ 1`. -/
-theorem tendsto_log_pow_div_pow_natCast (m : ℕ) {k : ℕ} (hk : 1 ≤ k) :
-    Tendsto (fun n : ℕ => Real.log n ^ m / (n : ℝ) ^ k) atTop (𝓝 0) := by
-  refine squeeze_zero' ?_ ?_ (tendsto_log_pow_div_natCast m)
-  · filter_upwards [eventually_ge_atTop 1] with n hn
-    have hlog0 : 0 ≤ Real.log (n : ℝ) := Real.log_nonneg (by exact_mod_cast hn)
-    positivity
-  · filter_upwards [eventually_ge_atTop 1] with n hn
-    have hn1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-    have hlog0 : 0 ≤ Real.log (n : ℝ) := Real.log_nonneg hn1
-    have hnk : (n : ℝ) ≤ (n : ℝ) ^ k := by
-      simpa only [pow_one] using pow_le_pow_right₀ hn1 hk
-    exact div_le_div_of_nonneg_left (pow_nonneg hlog0 m) (by linarith) hnk
 
 end Cslib.ForMathlib.Real
