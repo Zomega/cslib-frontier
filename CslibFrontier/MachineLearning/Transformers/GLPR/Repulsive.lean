@@ -37,10 +37,11 @@ locator claimed):
 * **Gaussian-kernel energy rewrite:** `exp_inner_eq_gaussian`, `saEnergy_eq_gaussian`, the
   discrete Gaussian energy `discreteGaussianEnergy`, and the identification
   `saEnergy_eq_discreteGaussianEnergy` for injective unit-sphere configurations.
-* **Simplex lower bound and antipodal minimality:** `saEnergy_ge_simplex` (`0 ≤ β`), the exact
-  equality characterization `saEnergy_eq_simplex_iff` (`0 < β`, characterizing origin-centered
-  regular simplices with pairwise inner product `-1 / (|ι| - 1)`), antipodal pair minimality
-  `saEnergy_two_antipodal_min`, and the finite-set form `discreteGaussianEnergy_simplex_min`.
+* **Simplex lower bound and antipodal minimality:** `saEnergy_ge_simplex` (`0 < β`, `2 ≤ |ι|`),
+  the exact equality characterization `saEnergy_eq_simplex_iff` (`0 < β`, `2 ≤ |ι|`, characterizing
+  origin-centered regular simplices with pairwise inner product `-1 / (|ι| - 1)`), antipodal pair
+  minimality `saEnergy_two_antipodal_min`, and the finite-set form
+  `discreteGaussianEnergy_simplex_min` (`0 < β`, `2 ≤ |C|`).
 * **Existence and attainment of regular simplices:** `exists_regular_simplex` constructs an
   origin-centered regular `(n - 1)`-simplex on `S^{d-1}` for every `2 ≤ n ≤ d + 1`, and
   `exists_discreteGaussianEnergy_simplex_attained` shows that the simplex energy lower bound is
@@ -151,21 +152,16 @@ theorem repulsive_sa_energy_deriv {β : ℝ} (hβ : β ≠ 0) {x : ℝ → ι �
   exact (hcomp.congr_of_eventuallyEq (Filter.Eventually.of_forall fun s => by simp [y])).congr_deriv
     (by simp [y])
 
-/-- For every `β : ℝ`, `saEnergy β` is nonincreasing along any spherical repulsive SA
-trajectory. -/
-theorem repulsive_sa_energy_antitone (β : ℝ) {x : ℝ → ι → E}
+/-- For `β ≠ 0`, `saEnergy β` is nonincreasing along any spherical repulsive SA trajectory. -/
+theorem repulsive_sa_energy_antitone {β : ℝ} (hβ : β ≠ 0) {x : ℝ → ι → E}
     (hunit : ∀ t i, ‖x t i‖ = 1)
     (hx : ∀ t i, HasDerivAt (fun s => x s i) (-saVel β (x t) i) t) :
     Antitone (fun t => saEnergy β (x t)) := by
-  by_cases hβ : β = 0
-  · subst hβ
-    intro _ _ _
-    simp [saEnergy_def]
-  · refine antitone_of_deriv_nonpos
-      (fun t => (repulsive_sa_energy_deriv hβ (hunit t) (hx t)).differentiableAt) fun t => ?_
-    rw [(repulsive_sa_energy_deriv hβ (hunit t) (hx t)).deriv]
-    exact neg_nonpos.mpr (mul_nonneg (by positivity)
-      (Finset.sum_nonneg fun i _ => mul_nonneg (saPartition_pos β (x t) i).le (sq_nonneg _)))
+  refine antitone_of_deriv_nonpos
+    (fun t => (repulsive_sa_energy_deriv hβ (hunit t) (hx t)).differentiableAt) fun t => ?_
+  rw [(repulsive_sa_energy_deriv hβ (hunit t) (hx t)).deriv]
+  exact neg_nonpos.mpr (mul_nonneg (by positivity)
+    (Finset.sum_nonneg fun i _ => mul_nonneg (saPartition_pos β (x t) i).le (sq_nonneg _)))
 
 /-! ### Gaussian-kernel energy rewrite and discrete Gaussian energy -/
 
@@ -281,131 +277,108 @@ private theorem sum_exp_inner_split [DecidableEq ι] (β : ℝ) {x : ι → E} (
       real_inner_self_eq_norm_sq, hx i, one_pow, mul_one]
   simp_rw [h1, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
 
-private theorem saEnergy_eq_simplex_of_card_le_one (β : ℝ) {x : ι → E}
-    (hx : ∀ i, ‖x i‖ = 1) (hcard : Fintype.card ι ≤ 1) :
-    saEnergy β x =
-      (Real.exp β + ((Fintype.card ι : ℝ) - 1) *
-        Real.exp (-β / ((Fintype.card ι : ℝ) - 1))) / (2 * β * (Fintype.card ι : ℝ)) := by
-  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcard with h0 | h1
-  · simp [saEnergy_def, h0]
-  · obtain ⟨i₀, hi₀⟩ := Fintype.card_eq_one_iff.mp h1
-    have huniv : (Finset.univ : Finset ι) = {i₀} := by
-      ext j
-      simp [hi₀ j]
-    simp only [saEnergy_def, h1, Nat.cast_one, one_pow, mul_one, huniv,
-      Finset.sum_singleton, real_inner_self_eq_norm_sq, hx i₀, sub_self, zero_mul,
-      add_zero, div_eq_mul_inv]
-    ring
-
-/-- **Simplex lower bound for `saEnergy` (`0 ≤ β`):** for every unit-sphere configuration
-`x : ι → E`,
+/-- **Simplex lower bound for `saEnergy` (`0 < β`, `2 ≤ |ι|`):** for every unit-sphere
+configuration `x : ι → E`,
 `saEnergy β x ≥ (exp β + (|ι| - 1) * exp (-β / (|ι| - 1))) / (2 * β * |ι|)`. -/
-theorem saEnergy_ge_simplex {β : ℝ} (hβ : 0 ≤ β) {x : ι → E} (hx : ∀ i, ‖x i‖ = 1) :
+theorem saEnergy_ge_simplex {β : ℝ} (hβ : 0 < β) (hn : 2 ≤ Fintype.card ι)
+    {x : ι → E} (hx : ∀ i, ‖x i‖ = 1) :
     (Real.exp β + ((Fintype.card ι : ℝ) - 1) *
         Real.exp (-β / ((Fintype.card ι : ℝ) - 1))) / (2 * β * (Fintype.card ι : ℝ)) ≤
       saEnergy β x := by
-  rcases hβ.eq_or_lt with rfl | hβ_pos
-  · simp [saEnergy_def]
-  by_cases hn : 2 ≤ Fintype.card ι
-  · classical
-    set n : ℝ := (Fintype.card ι : ℝ)
-    have hn_pos : 0 < n := by
-      have h2 : (2 : ℝ) ≤ (Fintype.card ι : ℝ) := by exact_mod_cast hn
-      linarith
-    let c : ℝ := -1 / (n - 1)
-    have hbc : β * c = -β / (n - 1) := by
-      dsimp only [c]
-      ring
-    have hoff : n * (n - 1) * Real.exp (β * c) ≤
-        ∑ i : ι, ∑ j ∈ Finset.univ.erase i, Real.exp (β * ⟪x i, x j⟫) := by
-      have hprod_nn : 0 ≤ β * ∑ i : ι, ∑ j ∈ Finset.univ.erase i, (⟪x i, x j⟫ - c) :=
-        mul_nonneg hβ_pos.le (sum_offDiag_inner_sub_nonneg hn hx)
-      calc n * (n - 1) * Real.exp (β * c)
-          ≤ Real.exp (β * c) * (n * (n - 1) +
-              β * ∑ i : ι, ∑ j ∈ Finset.univ.erase i, (⟪x i, x j⟫ - c)) := by
-            nlinarith [Real.exp_pos (β * c)]
-        _ = ∑ i : ι, ∑ j ∈ Finset.univ.erase i,
-              Real.exp (β * c) * (1 + β * (⟪x i, x j⟫ - c)) :=
-            (sum_offDiag_tangent_eq hn β c x).symm
-        _ ≤ ∑ i : ι, ∑ j ∈ Finset.univ.erase i, Real.exp (β * ⟪x i, x j⟫) :=
-            Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ =>
-              exp_tangent_le β c ⟪x i, x j⟫
-    rw [saEnergy_def, sum_exp_inner_split β hx, ← hbc]
-    have hlhs : (Real.exp β + (n - 1) * Real.exp (β * c)) / (2 * β * n) =
-        (2 * β * n ^ 2)⁻¹ * (n * Real.exp β + n * (n - 1) * Real.exp (β * c)) := by
-      field_simp [hβ_pos.ne', hn_pos.ne']
-    rw [hlhs]
-    exact mul_le_mul_of_nonneg_left (by linarith) (by positivity)
-  · rw [saEnergy_eq_simplex_of_card_le_one β hx (by omega)]
+  classical
+  set n : ℝ := (Fintype.card ι : ℝ)
+  have hn_pos : 0 < n := by
+    have h2 : (2 : ℝ) ≤ (Fintype.card ι : ℝ) := by exact_mod_cast hn
+    linarith
+  let c : ℝ := -1 / (n - 1)
+  have hbc : β * c = -β / (n - 1) := by
+    dsimp only [c]
+    ring
+  have hoff : n * (n - 1) * Real.exp (β * c) ≤
+      ∑ i : ι, ∑ j ∈ Finset.univ.erase i, Real.exp (β * ⟪x i, x j⟫) := by
+    have hprod_nn : 0 ≤ β * ∑ i : ι, ∑ j ∈ Finset.univ.erase i, (⟪x i, x j⟫ - c) :=
+      mul_nonneg hβ.le (sum_offDiag_inner_sub_nonneg hn hx)
+    calc n * (n - 1) * Real.exp (β * c)
+        ≤ Real.exp (β * c) * (n * (n - 1) +
+            β * ∑ i : ι, ∑ j ∈ Finset.univ.erase i, (⟪x i, x j⟫ - c)) := by
+          nlinarith [Real.exp_pos (β * c)]
+      _ = ∑ i : ι, ∑ j ∈ Finset.univ.erase i,
+            Real.exp (β * c) * (1 + β * (⟪x i, x j⟫ - c)) :=
+          (sum_offDiag_tangent_eq hn β c x).symm
+      _ ≤ ∑ i : ι, ∑ j ∈ Finset.univ.erase i, Real.exp (β * ⟪x i, x j⟫) :=
+          Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ =>
+            exp_tangent_le β c ⟪x i, x j⟫
+  rw [saEnergy_def, sum_exp_inner_split β hx, ← hbc]
+  have hlhs : (Real.exp β + (n - 1) * Real.exp (β * c)) / (2 * β * n) =
+      (2 * β * n ^ 2)⁻¹ * (n * Real.exp β + n * (n - 1) * Real.exp (β * c)) := by
+    field_simp [hβ.ne', hn_pos.ne']
+  rw [hlhs]
+  exact mul_le_mul_of_nonneg_left (by linarith) (by positivity)
 
-/-- **Exact equality case of the simplex lower bound (`0 < β`):** a unit-sphere configuration
-`x : ι → E` attains the simplex lower bound iff every distinct pair has inner product
+/-- **Exact equality case of the simplex lower bound (`0 < β`, `2 ≤ |ι|`):** a unit-sphere
+configuration `x : ι → E` attains the simplex lower bound iff every distinct pair has inner product
 `-1 / (|ι| - 1)` (an origin-centered regular simplex). -/
-theorem saEnergy_eq_simplex_iff {β : ℝ} (hβ : 0 < β) {x : ι → E} (hx : ∀ i, ‖x i‖ = 1) :
+theorem saEnergy_eq_simplex_iff {β : ℝ} (hβ : 0 < β) (hn : 2 ≤ Fintype.card ι)
+    {x : ι → E} (hx : ∀ i, ‖x i‖ = 1) :
     saEnergy β x =
         (Real.exp β + ((Fintype.card ι : ℝ) - 1) *
           Real.exp (-β / ((Fintype.card ι : ℝ) - 1))) / (2 * β * (Fintype.card ι : ℝ)) ↔
       ∀ i j : ι, i ≠ j → ⟪x i, x j⟫ = -1 / ((Fintype.card ι : ℝ) - 1) := by
-  by_cases hn : 2 ≤ Fintype.card ι
-  · classical
-    set n : ℝ := (Fintype.card ι : ℝ)
-    have hn_pos : 0 < n := by
-      have h2 : (2 : ℝ) ≤ (Fintype.card ι : ℝ) := by exact_mod_cast hn
-      linarith
-    let c : ℝ := -1 / (n - 1)
-    have hbc : β * c = -β / (n - 1) := by
-      dsimp only [c]
-      ring
-    constructor
-    · intro heq
-      rw [saEnergy_def, sum_exp_inner_split β hx, ← hbc] at heq
-      have hoff_eq : ∑ i : ι, ∑ j ∈ Finset.univ.erase i, Real.exp (β * ⟪x i, x j⟫) =
-          n * (n - 1) * Real.exp (β * c) := by
-        dsimp only [n] at heq ⊢
-        field_simp [hβ.ne', hn_pos.ne'] at heq
-        nlinarith [hn_pos]
-      let gap : ι → ι → ℝ := fun i j =>
-        Real.exp (β * ⟪x i, x j⟫) - Real.exp (β * c) * (1 + β * (⟪x i, x j⟫ - c))
-      have hgap_nn (i j : ι) : 0 ≤ gap i j := sub_nonneg.mpr (exp_tangent_le β c ⟪x i, x j⟫)
-      have hgap_zero : ∑ i : ι, ∑ j ∈ Finset.univ.erase i, gap i j = 0 := by
-        refine le_antisymm ?_ (Finset.sum_nonneg fun i _ =>
-          Finset.sum_nonneg fun j _ => hgap_nn i j)
-        have hprod_nn : 0 ≤ Real.exp (β * c) *
-            (β * ∑ i : ι, ∑ j ∈ Finset.univ.erase i, (⟪x i, x j⟫ - c)) :=
-          mul_nonneg (Real.exp_pos _).le (mul_nonneg hβ.le (sum_offDiag_inner_sub_nonneg hn hx))
-        simp only [gap, Finset.sum_sub_distrib, hoff_eq, sum_offDiag_tangent_eq hn β c x]
-        simp only [Finset.sum_sub_distrib] at hprod_nn
-        dsimp only [n]
-        nlinarith only [hprod_nn]
-      have hzi := (Finset.sum_eq_zero_iff_of_nonneg fun i _ =>
-        Finset.sum_nonneg fun j _ => hgap_nn i j).mp hgap_zero
-      intro i j hij
-      have hzij := (Finset.sum_eq_zero_iff_of_nonneg fun k _ => hgap_nn i k).mp
-        (hzi i (Finset.mem_univ i)) j (Finset.mem_erase.mpr ⟨hij.symm, Finset.mem_univ j⟩)
-      by_contra hne
-      have hlt := Real.add_one_lt_exp (mul_ne_zero hβ.ne' (sub_ne_zero.mpr hne))
-      have h2 : Real.exp (β * c) * Real.exp (β * (⟪x i, x j⟫ - c)) =
-          Real.exp (β * ⟪x i, x j⟫) := by
-        rw [← Real.exp_add]
-        congr 1
-        ring
-      dsimp only [gap] at hzij
-      nlinarith [Real.exp_pos (β * c)]
-    · intro hsim
-      rw [saEnergy_def, sum_exp_inner_split β hx, ← hbc]
-      have h1 (i : ι) : ∑ j ∈ Finset.univ.erase i, Real.exp (β * ⟪x i, x j⟫) =
-          (n - 1) * Real.exp (β * c) := by
-        rw [Finset.sum_congr rfl fun j hj => by
-          rw [hsim i j (Finset.ne_of_mem_erase hj).symm]]
-        rw [Finset.sum_const, nsmul_eq_mul, Finset.card_erase_of_mem (Finset.mem_univ i),
-          Finset.card_univ, Nat.cast_sub (by omega), Nat.cast_one]
-      simp_rw [h1, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  classical
+  set n : ℝ := (Fintype.card ι : ℝ)
+  have hn_pos : 0 < n := by
+    have h2 : (2 : ℝ) ≤ (Fintype.card ι : ℝ) := by exact_mod_cast hn
+    linarith
+  let c : ℝ := -1 / (n - 1)
+  have hbc : β * c = -β / (n - 1) := by
+    dsimp only [c]
+    ring
+  constructor
+  · intro heq
+    rw [saEnergy_def, sum_exp_inner_split β hx, ← hbc] at heq
+    have hoff_eq : ∑ i : ι, ∑ j ∈ Finset.univ.erase i, Real.exp (β * ⟪x i, x j⟫) =
+        n * (n - 1) * Real.exp (β * c) := by
+      dsimp only [n] at heq ⊢
+      field_simp [hβ.ne', hn_pos.ne'] at heq
+      nlinarith [hn_pos]
+    let gap : ι → ι → ℝ := fun i j =>
+      Real.exp (β * ⟪x i, x j⟫) - Real.exp (β * c) * (1 + β * (⟪x i, x j⟫ - c))
+    have hgap_nn (i j : ι) : 0 ≤ gap i j := sub_nonneg.mpr (exp_tangent_le β c ⟪x i, x j⟫)
+    have hgap_zero : ∑ i : ι, ∑ j ∈ Finset.univ.erase i, gap i j = 0 := by
+      refine le_antisymm ?_ (Finset.sum_nonneg fun i _ =>
+        Finset.sum_nonneg fun j _ => hgap_nn i j)
+      have hprod_nn : 0 ≤ Real.exp (β * c) *
+          (β * ∑ i : ι, ∑ j ∈ Finset.univ.erase i, (⟪x i, x j⟫ - c)) :=
+        mul_nonneg (Real.exp_pos _).le (mul_nonneg hβ.le (sum_offDiag_inner_sub_nonneg hn hx))
+      simp only [gap, Finset.sum_sub_distrib, hoff_eq, sum_offDiag_tangent_eq hn β c x]
+      simp only [Finset.sum_sub_distrib] at hprod_nn
       dsimp only [n]
-      field_simp [hβ.ne', hn_pos.ne']
-  · rw [saEnergy_eq_simplex_of_card_le_one β hx (by omega)]
-    simp only [true_iff]
+      nlinarith only [hprod_nn]
+    have hzi := (Finset.sum_eq_zero_iff_of_nonneg fun i _ =>
+      Finset.sum_nonneg fun j _ => hgap_nn i j).mp hgap_zero
     intro i j hij
-    exact absurd (Fintype.card_le_one_iff.mp (by omega) i j) hij
+    have hzij := (Finset.sum_eq_zero_iff_of_nonneg fun k _ => hgap_nn i k).mp
+      (hzi i (Finset.mem_univ i)) j (Finset.mem_erase.mpr ⟨hij.symm, Finset.mem_univ j⟩)
+    by_contra hne
+    have hlt := Real.add_one_lt_exp (mul_ne_zero hβ.ne' (sub_ne_zero.mpr hne))
+    have h2 : Real.exp (β * c) * Real.exp (β * (⟪x i, x j⟫ - c)) =
+        Real.exp (β * ⟪x i, x j⟫) := by
+      rw [← Real.exp_add]
+      congr 1
+      ring
+    dsimp only [gap] at hzij
+    nlinarith [Real.exp_pos (β * c)]
+  · intro hsim
+    rw [saEnergy_def, sum_exp_inner_split β hx, ← hbc]
+    have h1 (i : ι) : ∑ j ∈ Finset.univ.erase i, Real.exp (β * ⟪x i, x j⟫) =
+        (n - 1) * Real.exp (β * c) := by
+      rw [Finset.sum_congr rfl fun j hj => by
+        rw [hsim i j (Finset.ne_of_mem_erase hj).symm]]
+      rw [Finset.sum_const, nsmul_eq_mul, Finset.card_erase_of_mem (Finset.mem_univ i),
+        Finset.card_univ, Nat.cast_sub (by omega), Nat.cast_one]
+    simp_rw [h1, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    dsimp only [n]
+    field_simp [hβ.ne', hn_pos.ne']
 
 /-- **Exact global minimality of antipodal pairs (`n = 2`, `0 < β`):** for `x : Fin 2 → E` on
 the unit sphere, `saEnergy β x ≥ (exp β + exp (-β)) / (4 * β)`, with equality iff `x 1 = -x 0`. -/
@@ -418,8 +391,8 @@ theorem saEnergy_two_antipodal_min {β : ℝ} (hβ : 0 < β)
       (2 * β * (Fintype.card (Fin 2) : ℝ)) = (Real.exp β + Real.exp (-β)) / (4 * β) := by
     norm_num
     ring
-  have hge := saEnergy_ge_simplex hβ.le hx
-  have hiff := saEnergy_eq_simplex_iff hβ hx
+  have hge := saEnergy_ge_simplex hβ (by norm_num : 2 ≤ Fintype.card (Fin 2)) hx
+  have hiff := saEnergy_eq_simplex_iff hβ (by norm_num : 2 ≤ Fintype.card (Fin 2)) hx
   rw [hval] at hge hiff
   refine ⟨hge, hiff.trans ?_⟩
   constructor
@@ -443,12 +416,12 @@ theorem saEnergy_two_antipodal_min {β : ℝ} (hβ : 0 < β)
       norm_num
     · exact absurd rfl hij
 
-/-- **Simplex lower bound and equality case for `discreteGaussianEnergy` (`0 < β`):** for any
-finite subset `C` of the unit sphere in `E`,
+/-- **Simplex lower bound and equality case for `discreteGaussianEnergy` (`0 < β`, `2 ≤ |C|`):**
+for any finite subset `C` of the unit sphere in `E` with `2 ≤ C.card`,
 `discreteGaussianEnergy β C ≥ (e^β + (|C| - 1) e^{-β / (|C| - 1)}) / (2 β |C|)`, with equality
 iff every distinct pair in `C` has inner product `-1 / (|C| - 1)`. -/
 theorem discreteGaussianEnergy_simplex_min {β : ℝ} (hβ : 0 < β)
-    {C : Finset E} (hC : ∀ x ∈ C, ‖x‖ = 1) :
+    {C : Finset E} (hcard : 2 ≤ C.card) (hC : ∀ x ∈ C, ‖x‖ = 1) :
     (Real.exp β + ((C.card : ℝ) - 1) * Real.exp (-β / ((C.card : ℝ) - 1))) /
         (2 * β * (C.card : ℝ)) ≤ discreteGaussianEnergy β C ∧
     (discreteGaussianEnergy β C =
@@ -465,8 +438,8 @@ theorem discreteGaussianEnergy_simplex_min {β : ℝ} (hβ : 0 < β)
     (congrArg (discreteGaussianEnergy β) himg.symm).trans
       (saEnergy_eq_discreteGaussianEnergy β hx Subtype.val_injective).symm
   rw [heq]
-  have hge := saEnergy_ge_simplex hβ.le hx
-  have hiff := saEnergy_eq_simplex_iff hβ hx
+  have hge := saEnergy_ge_simplex hβ (Fintype.card_coe C ▸ hcard) hx
+  have hiff := saEnergy_eq_simplex_iff hβ (Fintype.card_coe C ▸ hcard) hx
   rw [Fintype.card_coe] at hge hiff
   refine ⟨hge, hiff.trans ?_⟩
   constructor
@@ -476,23 +449,6 @@ theorem discreteGaussianEnergy_simplex_min {β : ℝ} (hβ : 0 < β)
     exact h i.val i.property j.val j.property (fun he => hij (Subtype.ext he))
 
 /-! ### Existence of origin-centered regular simplices on `S^{d-1}` -/
-
-private theorem exists_euclideanSpace_isometric_embed {m d : ℕ} (hmd : m ≤ d) :
-    ∃ f : EuclideanSpace ℝ (Fin m) → EuclideanSpace ℝ (Fin d),
-      ∀ u₁ u₂, ⟪f u₁, f u₂⟫ = ⟪u₁, u₂⟫ := by
-  let bd := EuclideanSpace.basisFun (Fin d) ℝ
-  refine ⟨fun u => ∑ r : Fin m, u.ofLp r • bd (Fin.castLE hmd r), fun u₁ u₂ => ?_⟩
-  rw [sum_inner, PiLp.inner_apply]
-  simp only [RCLike.inner_apply, conj_trivial]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  rw [inner_sum, Finset.sum_eq_single r
-    (fun q _ hqr => by
-      rw [real_inner_smul_left, real_inner_smul_right,
-        bd.orthonormal.2 (fun h => hqr (Fin.castLE_injective hmd h.symm)), mul_zero, mul_zero])
-    (fun h => absurd (Finset.mem_univ r) h),
-    real_inner_smul_left, real_inner_smul_right, real_inner_self_eq_norm_sq,
-    bd.orthonormal.1, one_pow]
-  ring
 
 /-- **Existence of an origin-centered regular `(n - 1)`-simplex on `S^{d-1}` (`2 ≤ n ≤ d + 1`):**
 constructed by projecting the standard orthonormal basis of `ℝ^n` onto `(span {1})ᗮ` and
@@ -536,13 +492,13 @@ theorem exists_regular_simplex {d n : ℕ} (hn : 2 ≤ n) (hnd : n ≤ d + 1) :
     rw [real_inner_smul_left, inner_sub_right, real_inner_smul_right,
       real_inner_comm (b i) one, hb_one i, hone_sq, inv_mul_cancel₀ hn_pos.ne', sub_self, mul_zero]
   let eW := stdOrthonormalBasis ℝ W
-  obtain ⟨pad, hpad_in⟩ := exists_euclideanSpace_isometric_embed (m := Module.finrank ℝ W)
-    (d := d) (hfinW.symm ▸ Nat.sub_le_of_le_add hnd)
+  let pad := LinearIsometry.piLpExtendByZero 2 ℝ ℝ
+    (Fin.castLEEmb (hfinW.symm ▸ Nat.sub_le_of_le_add hnd))
   let x : Fin n → EuclideanSpace ℝ (Fin d) :=
     fun i => pad (eW.repr ⟨s • v i, W.smul_mem s (hv_mem i)⟩)
   have hx_in (i j : Fin n) : ⟪x i, x j⟫ = s ^ 2 * (⟪b i, b j⟫ - (n : ℝ)⁻¹) := by
     dsimp only [x]
-    rw [hpad_in, eW.repr.inner_map_map]
+    rw [pad.inner_map_map, eW.repr.inner_map_map]
     change ⟪s • v i, s • v j⟫ = _
     simp only [v, real_inner_smul_left, real_inner_smul_right, inner_sub_left, inner_sub_right,
       hb_one, real_inner_comm (b _) one, hone_sq]
@@ -580,7 +536,8 @@ theorem exists_discreteGaussianEnergy_simplex_attained {d n : ℕ} (hn : 2 ≤ n
     obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hy
     exact hx i
   refine ⟨Finset.univ.image x, hcard, hC, ?_⟩
-  have hmin := (discreteGaussianEnergy_simplex_min hβ hC).2.mpr fun u hu v hv huv => by
+  have hmin := (discreteGaussianEnergy_simplex_min hβ (hcard.symm ▸ hn) hC).2.mpr
+    fun u hu v hv huv => by
     obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hu
     obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hv
     rw [hcard]
