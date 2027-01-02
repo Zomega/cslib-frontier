@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.LazyTraining.Basic
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.Convex.Strong.Basic
-public import Mathlib.Analysis.ODE.Gronwall
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Order.Filter.Extr
 import CslibFrontier.Foundations.Analysis.Calculus.LipschitzDeriv
@@ -21,6 +20,7 @@ import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Convex.Deriv
+import Mathlib.Analysis.ODE.Gronwall
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -249,22 +249,29 @@ theorem flow_displacement_le_div {R : F → ℝ} {h : E → F} {w₀ : E} {α T 
     _ = Real.sqrt (T * R 0) / α := by
         rw [Real.sqrt_div (mul_nonneg (ht.1.trans ht.2) (hA.R_nonneg 0)), Real.sqrt_sq hα]
 
-/-- Output-trajectory comparison on `[0, T]` between a rescaled gradient flow `IsFlowOn` and its
-linearized flow `IsLinFlow`: given uniform Jacobian, Jacobian-variation, and loss-gradient bounds
-along `w` on `[0, T]`, Grönwall's inequality yields
-`‖α • h (w t) - α • linModel h w₀ (wbar t)‖ ≤`
-`gronwallBound 0 (Lh² * LR) (2 * Lh * LDh * Cw * Bg) T / α`. -/
-theorem finiteHorizon_output_diff_le {R : F → ℝ} {h : E → F} {w₀ : E}
-    {T α Cw Lh LDh Bg : ℝ} {LR : ℝ≥0} {w wbar : ℝ → E}
+omit [CompleteSpace F] in
+private lemma norm_clm_apply_sub_le {G : Type*} [NormedAddCommGroup G] [NormedSpace ℝ G]
+    (A B : F →L[ℝ] G) (u v : F) :
+    ‖A u - B v‖ ≤ ‖A - B‖ * ‖u‖ + ‖B‖ * ‖u - v‖ := by
+  have h : A u - B v = (A - B) u + B (u - v) := by
+    have hsub : (A - B) u = A u - B u := rfl
+    rw [hsub, map_sub]
+    abel
+  rw [h]
+  exact (norm_add_le _ _).trans (add_le_add (ContinuousLinearMap.le_opNorm _ _)
+    (ContinuousLinearMap.le_opNorm _ _))
+
+private theorem finiteHorizon_output_diff_le {R : F → ℝ} {h : E → F} {w₀ : E}
+    {T α Lh δ Bg : ℝ} {LR : ℝ≥0} {w wbar : ℝ → E}
     (hdiff : Differentiable ℝ h) (hRlip : LipschitzWith LR (gradient R))
-    (hα : 0 < α) (hCw : 0 ≤ Cw) (hLh : 0 ≤ Lh) (hLDh : 0 ≤ LDh) (hBg : 0 ≤ Bg)
+    (hα : α ≠ 0) (hLh : 0 ≤ Lh) (hδ : 0 ≤ δ) (hBg : 0 ≤ Bg)
     (hDh0 : ‖fderiv ℝ h w₀‖ ≤ Lh)
     (hDhbdd : ∀ t ∈ Icc (0 : ℝ) T, ‖fderiv ℝ h (w t)‖ ≤ Lh)
-    (hDhlip : ∀ t ∈ Icc (0 : ℝ) T, ‖fderiv ℝ h (w t) - fderiv ℝ h w₀‖ ≤ LDh * (Cw / α))
+    (hDhlip : ∀ t ∈ Icc (0 : ℝ) T, ‖fderiv ℝ h (w t) - fderiv ℝ h w₀‖ ≤ δ)
     (hgbdd : ∀ t ∈ Icc (0 : ℝ) T, ‖gradient R (α • h (w t))‖ ≤ Bg)
     (hw : IsFlowOn R h w₀ α T w) (hwb : IsLinFlow R h w₀ α wbar) {t : ℝ} (ht : t ∈ Icc 0 T) :
     ‖α • h (w t) - α • linModel h w₀ (wbar t)‖ ≤
-      gronwallBound 0 (Lh ^ 2 * (LR : ℝ)) (2 * Lh * LDh * Cw * Bg) T / α := by
+      gronwallBound 0 (Lh ^ 2 * (LR : ℝ)) (2 * Lh * δ * Bg) T := by
   let y : ℝ → F := fun s => α • h (w s)
   let yb : ℝ → F := fun s => α • linModel h w₀ (wbar s)
   let f' : ℝ → F := fun s =>
@@ -272,100 +279,68 @@ theorem finiteHorizon_output_diff_le {R : F → ℝ} {h : E → F} {w₀ : E}
   obtain ⟨hw0, hwd⟩ := (isFlowOn_iff R h w₀ α T w).mp hw
   obtain ⟨hwb0, hwbd⟩ := (isLinFlow_iff R h w₀ α wbar).mp hwb
   have hfd : ∀ s ∈ Icc (0 : ℝ) T, HasDerivWithinAt (fun r => y r - yb r) (f' s) (Icc 0 T) s :=
-    fun s hs => (output_hasDerivWithinAt hα.ne' (hdiff _) (hwd s hs)).sub
-      (lin_output_hasDerivWithinAt hα.ne' ((hwbd s hs.1).mono Icc_subset_Ici_self))
+    fun s hs => (output_hasDerivWithinAt hα (hdiff _) (hwd s hs)).sub
+      (lin_output_hasDerivWithinAt hα ((hwbd s hs.1).mono Icc_subset_Ici_self))
   have hbd : ∀ s ∈ Ico (0 : ℝ) T,
-      ‖f' s‖ ≤ (Lh ^ 2 * (LR : ℝ)) * ‖y s - yb s‖ + (2 * Lh * LDh * Cw * Bg) / α := fun s hs => by
-    have hsT := Ico_subset_Icc_self hs
-    have hsplit : f' s =
-        -((tangentKernel h (w s) - tangentKernel h w₀) (gradient R (y s)) +
-          tangentKernel h w₀ (gradient R (y s) - gradient R (yb s))) := by
-      have hsub : (tangentKernel h (w s) - tangentKernel h w₀) (gradient R (y s)) =
-          tangentKernel h (w s) (gradient R (y s)) - tangentKernel h w₀ (gradient R (y s)) := rfl
-      simp only [f', hsub, map_sub]
-      abel
-    have ht1 : ‖(tangentKernel h (w s) - tangentKernel h w₀) (gradient R (y s))‖ ≤
-        (2 * Lh * LDh * Cw * Bg) / α :=
-      ((ContinuousLinearMap.le_opNorm _ _).trans <| mul_le_mul
-        ((tangentKernel_norm_sub_le h (w s) w₀).trans <| mul_le_mul
-          (add_le_add (hDhbdd s hsT) hDh0) (hDhlip s hsT) (norm_nonneg _) (by positivity))
-        (hgbdd s hsT) (norm_nonneg _) (by positivity)).trans_eq (by ring)
-    have ht2 : ‖tangentKernel h w₀ (gradient R (y s) - gradient R (yb s))‖ ≤
-        (Lh ^ 2 * (LR : ℝ)) * ‖y s - yb s‖ :=
-      ((ContinuousLinearMap.le_opNorm _ _).trans <| mul_le_mul
-        ((tangentKernel_norm_eq h w₀).symm ▸ pow_le_pow_left₀ (norm_nonneg _) hDh0 2)
-        (by simpa only [dist_eq_norm] using hRlip.dist_le_mul (y s) (yb s))
-        (norm_nonneg _) (sq_nonneg _)).trans_eq (by ring)
-    rw [hsplit, norm_neg]
-    linarith [norm_add_le ((tangentKernel h (w s) - tangentKernel h w₀) (gradient R (y s)))
-      (tangentKernel h w₀ (gradient R (y s) - gradient R (yb s)))]
-  have hgr := norm_le_gronwallBound_of_norm_deriv_right_le (f := fun s => y s - yb s) (f' := f')
+      ‖f' s‖ ≤ (Lh ^ 2 * (LR : ℝ)) * ‖y s - yb s‖ + 2 * Lh * δ * Bg := fun s hs => by
+    rw [show f' s = tangentKernel h w₀ (gradient R (yb s)) -
+      tangentKernel h (w s) (gradient R (y s)) from neg_sub_neg _ _, norm_sub_rev]
+    nlinarith [norm_clm_apply_sub_le (tangentKernel h (w s)) (tangentKernel h w₀)
+      (gradient R (y s)) (gradient R (yb s)),
+      mul_le_mul ((tangentKernel_norm_sub_le h (w s) w₀).trans
+        (mul_le_mul (add_le_add (hDhbdd s (Ico_subset_Icc_self hs)) hDh0)
+          (hDhlip s (Ico_subset_Icc_self hs)) (norm_nonneg _) (by positivity)))
+        (hgbdd s (Ico_subset_Icc_self hs)) (norm_nonneg _) (by positivity),
+      mul_le_mul ((tangentKernel_norm_eq h w₀).symm ▸ pow_le_pow_left₀ (norm_nonneg _) hDh0 2)
+        (by simpa only [dist_eq_norm] using hRlip.dist_le_mul (y s) (yb s) :
+          ‖gradient R (y s) - gradient R (yb s)‖ ≤ (LR : ℝ) * ‖y s - yb s‖)
+        (norm_nonneg _) (sq_nonneg Lh)]
+  exact ((norm_le_gronwallBound_of_norm_deriv_right_le (f := fun s => y s - yb s) (f' := f')
     (δ := 0) (fun s hs => (hfd s hs).continuousWithinAt)
     (fun s hs => (hfd s (Ico_subset_Icc_self hs)).mono_of_mem_nhdsWithin (Icc_mem_nhdsGE_of_mem hs))
-    (by simp [y, yb, hw0, hwb0, linModel_def]) hbd t ht
-  have hdiv : gronwallBound 0 (Lh ^ 2 * (LR : ℝ)) (2 * Lh * LDh * Cw * Bg / α) t =
-      gronwallBound 0 (Lh ^ 2 * (LR : ℝ)) (2 * Lh * LDh * Cw * Bg) t / α := by
-    unfold gronwallBound
-    split_ifs <;> ring
-  rw [sub_zero, hdiv] at hgr
-  exact hgr.trans (div_le_div_of_nonneg_right
-    (gronwallBound_mono le_rfl (by positivity) (by positivity) ht.2) hα.le)
+    (by simp [y, yb, hw0, hwb0, linModel_def]) hbd t ht).trans_eq (by rw [sub_zero])).trans
+    (gronwallBound_mono le_rfl (by positivity) (by positivity) ht.2)
 
-/-- Parameter-trajectory comparison on `[0, T]` between a rescaled gradient flow `IsFlowOn` and its
-linearized flow `IsLinFlow`: given Jacobian-variation, loss-gradient, and `O(1 / α)` output-error
-bounds along `[0, T]`, integrating the velocity difference yields
-`‖w t - wbar t‖ ≤ T * (LDh * Cw * Bg + Lh * LR * Cy) / α²`. -/
-theorem finiteHorizon_param_diff_le {R : F → ℝ} {h : E → F} {w₀ : E}
-    {T α Cw Lh LDh Bg Cy : ℝ} {LR : ℝ≥0} {w wbar : ℝ → E}
+private theorem finiteHorizon_param_diff_le {R : F → ℝ} {h : E → F} {w₀ : E}
+    {T α Lh δ Bg η : ℝ} {LR : ℝ≥0} {w wbar : ℝ → E}
     (hRlip : LipschitzWith LR (gradient R))
-    (hα : 0 < α) (hCw : 0 ≤ Cw) (hLh : 0 ≤ Lh) (hLDh : 0 ≤ LDh) (hBg : 0 ≤ Bg) (hCy : 0 ≤ Cy)
+    (hα : 0 < α) (hLh : 0 ≤ Lh) (hδ : 0 ≤ δ) (hBg : 0 ≤ Bg)
     (hDh0 : ‖fderiv ℝ h w₀‖ ≤ Lh)
-    (hDhlip : ∀ t ∈ Icc (0 : ℝ) T, ‖fderiv ℝ h (w t) - fderiv ℝ h w₀‖ ≤ LDh * (Cw / α))
+    (hDhlip : ∀ t ∈ Icc (0 : ℝ) T, ‖fderiv ℝ h (w t) - fderiv ℝ h w₀‖ ≤ δ)
     (hgbdd : ∀ t ∈ Icc (0 : ℝ) T, ‖gradient R (α • h (w t))‖ ≤ Bg)
-    (hybd : ∀ t ∈ Icc (0 : ℝ) T, ‖α • h (w t) - α • linModel h w₀ (wbar t)‖ ≤ Cy / α)
+    (hybd : ∀ t ∈ Icc (0 : ℝ) T, ‖α • h (w t) - α • linModel h w₀ (wbar t)‖ ≤ η)
     (hw : IsFlowOn R h w₀ α T w) (hwb : IsLinFlow R h w₀ α wbar) {t : ℝ} (ht : t ∈ Icc 0 T) :
-    ‖w t - wbar t‖ ≤ T * (LDh * Cw * Bg + Lh * (LR : ℝ) * Cy) / α ^ 2 := by
-  let Mv : ℝ := (LDh * Cw * Bg + Lh * (LR : ℝ) * Cy) / α ^ 2
+    ‖w t - wbar t‖ ≤ α⁻¹ * (δ * Bg + Lh * (LR : ℝ) * η) * T := by
   have hpt : ∀ s ∈ Ico (0 : ℝ) T,
-      ‖flowVel R h α (w s) - linFlowVel R h w₀ α (wbar s)‖ ≤ Mv := fun s hs => by
-    have hsT := Ico_subset_Icc_self hs
+      ‖flowVel R h α (w s) - linFlowVel R h w₀ α (wbar s)‖ ≤
+        α⁻¹ * (δ * Bg + Lh * (LR : ℝ) * η) := fun s hs => by
     set As := ContinuousLinearMap.adjoint (fderiv ℝ h (w s))
     set A0 := ContinuousLinearMap.adjoint (fderiv ℝ h w₀)
-    have hsp : flowVel R h α (w s) - linFlowVel R h w₀ α (wbar s) =
-        -(α⁻¹ • ((As - A0) (gradient R (α • h (w s))) +
-          A0 (gradient R (α • h (w s)) - gradient R (α • linModel h w₀ (wbar s))))) := by
-      have hsub : (As - A0) (gradient R (α • h (w s))) =
-          As (gradient R (α • h (w s))) - A0 (gradient R (α • h (w s))) := rfl
-      simp only [flowVel_def, linFlowVel_def, hsub, As, A0, map_sub, smul_add, smul_sub]
-      abel
-    have h1 : ‖(As - A0) (gradient R (α • h (w s)))‖ ≤ LDh * Cw * Bg / α :=
-      ((ContinuousLinearMap.le_opNorm _ _).trans_eq (by
+    rw [flowVel_def, linFlowVel_def, neg_sub_neg, ← smul_sub, norm_smul,
+      Real.norm_of_nonneg (inv_nonneg.mpr hα.le), norm_sub_rev]
+    refine mul_le_mul_of_nonneg_left ?_ (inv_nonneg.mpr hα.le)
+    nlinarith [norm_clm_apply_sub_le As A0 (gradient R (α • h (w s)))
+      (gradient R (α • linModel h w₀ (wbar s))),
+      mul_le_mul (show ‖As - A0‖ ≤ δ by
         rw [show As - A0 = ContinuousLinearMap.adjoint (fderiv ℝ h (w s) - fderiv ℝ h w₀) from
-          (map_sub _ _ _).symm, LinearIsometryEquiv.norm_map])).trans
-        ((mul_le_mul (hDhlip s hsT) (hgbdd s hsT) (norm_nonneg _) (by positivity)).trans_eq
-          (by ring))
-    have h2 : ‖A0 (gradient R (α • h (w s)) - gradient R (α • linModel h w₀ (wbar s)))‖ ≤
-        Lh * (LR : ℝ) * Cy / α :=
-      ((ContinuousLinearMap.le_opNorm _ _).trans <|
-        mul_le_mul ((LinearIsometryEquiv.norm_map _ _).trans_le hDh0) (by
-          simpa only [dist_eq_norm] using
-            (hRlip.dist_le_mul (α • h (w s)) (α • linModel h w₀ (wbar s))).trans
-              (mul_le_mul_of_nonneg_left
-                (by simpa only [dist_eq_norm] using hybd s hsT) LR.coe_nonneg))
-          (norm_nonneg _) hLh).trans_eq (by ring)
-    rw [hsp, norm_neg, norm_smul, Real.norm_of_nonneg (inv_nonneg.mpr hα.le)]
-    refine (mul_le_mul_of_nonneg_left ((norm_add_le _ _).trans (add_le_add h1 h2))
-      (inv_nonneg.mpr hα.le)).trans_eq ?_
-    dsimp only [Mv]
-    field_simp [hα.ne']
+          (map_sub _ _ _).symm, LinearIsometryEquiv.norm_map]
+        exact hDhlip s (Ico_subset_Icc_self hs))
+        (hgbdd s (Ico_subset_Icc_self hs)) (norm_nonneg _) hδ,
+      mul_le_mul ((ContinuousLinearMap.adjoint.norm_map (fderiv ℝ h w₀)).trans_le hDh0)
+        (show ‖gradient R (α • h (w s)) - gradient R (α • linModel h w₀ (wbar s))‖ ≤
+            (LR : ℝ) * η by
+          simpa only [dist_eq_norm] using (hRlip.dist_le_mul _ _).trans
+            (mul_le_mul_of_nonneg_left
+              (by simpa only [dist_eq_norm] using hybd s (Ico_subset_Icc_self hs)) LR.coe_nonneg))
+        (norm_nonneg _) hLh]
   obtain ⟨hw0, hwd⟩ := (isFlowOn_iff R h w₀ α T w).mp hw
   obtain ⟨hwb0, hwbd⟩ := (isLinFlow_iff R h w₀ α wbar).mp hwb
   have hmvt := norm_image_sub_le_of_norm_deriv_le_segment' (f := fun s => w s - wbar s)
     (fun s hs => (hwd s hs).sub ((hwbd s hs.1).mono Icc_subset_Ici_self)) hpt t ht
   simp only [hw0, hwb0, sub_self, sub_zero] at hmvt
-  refine (hmvt.trans (mul_le_mul_of_nonneg_left ht.2 (by positivity))).trans_eq ?_
-  dsimp only [Mv]
-  ring
+  exact hmvt.trans (mul_le_mul_of_nonneg_left ht.2 (mul_nonneg (inv_nonneg.mpr hα.le)
+    (add_nonneg (mul_nonneg hδ hBg)
+      (mul_nonneg (mul_nonneg hLh LR.coe_nonneg) ((norm_nonneg _).trans (hybd t ht))))))
 
 /-- Non-asymptotic finite-horizon lazy-vs-linearized trajectory comparison, following
 [ChizatOyallonBach2019]: under `BasicAssumptions` with `h w₀ = 0` on a finite-dimensional
@@ -385,42 +360,43 @@ theorem finiteHorizon_comparison [FiniteDimensional ℝ E] {R : F → ℝ} {h : 
   rcases le_or_gt 0 T with hT | hT
   · obtain ⟨LR, hRlip⟩ := hA.R_grad_lip
     let Cw : ℝ := Real.sqrt (T * R 0)
-    have hCw : 0 ≤ Cw := Real.sqrt_nonneg _
     obtain ⟨Lh, LDh, hLh, hLDh, hDhbdd, hhlip, hDhlip⟩ :=
-      ball_bounds_of_locLip hA.h_diff hA.h_fderiv_locLip w₀ hCw
+      ball_bounds_of_locLip hA.h_diff hA.h_fderiv_locLip w₀ Cw
     let Bg : ℝ := ‖gradient R 0‖ + (LR : ℝ) * (Lh * Cw)
     let Cy : ℝ := gronwallBound 0 (Lh ^ 2 * (LR : ℝ)) (2 * Lh * LDh * Cw * Bg) T
-    have hCy : 0 ≤ Cy := by
-      simpa only [gronwallBound_x0] using
-        gronwallBound_mono (δ := 0) (K := Lh ^ 2 * (LR : ℝ))
-          (ε := 2 * Lh * LDh * Cw * Bg) le_rfl (by positivity) (by positivity) hT
-    let Cd : ℝ := T * (LDh * Cw * Bg + Lh * (LR : ℝ) * Cy)
-    refine ⟨Cw, Cy, Cd, hCw, hCy, by positivity, fun {α} hα1 {w wbar} hw hwb => ?_⟩
+    have hCy : 0 ≤ Cy := gronwallBound_x0 (δ := 0) (K := Lh ^ 2 * (LR : ℝ))
+      (ε := 2 * Lh * LDh * Cw * Bg) ▸ gronwallBound_mono le_rfl (by positivity) (by positivity) hT
+    refine ⟨Cw, Cy, T * (LDh * Cw * Bg + Lh * (LR : ℝ) * Cy), Real.sqrt_nonneg _, hCy,
+      by positivity, fun {α} hα1 {w wbar} hw hwb => ?_⟩
     have hα : 0 < α := lt_of_lt_of_le zero_lt_one hα1
-    have hdisp : ∀ t ∈ Icc (0 : ℝ) T, ‖w t - w₀‖ ≤ Cw / α :=
-      fun t ht => flow_displacement_le_div hA hh0 hα.le (hw.on_Icc T) ht
-    have hmem : ∀ t ∈ Icc (0 : ℝ) T, w t ∈ closedBall w₀ Cw := fun t ht => by
-      simpa only [mem_closedBall, dist_eq_norm] using (hdisp t ht).trans (div_le_self hCw hα1)
-    have hgbdd : ∀ t ∈ Icc (0 : ℝ) T, ‖gradient R (α • h (w t))‖ ≤ Bg := fun t ht => by
+    have hdisp (t : ℝ) (ht : t ∈ Icc (0 : ℝ) T) : ‖w t - w₀‖ ≤ Cw / α :=
+      flow_displacement_le_div hA hh0 hα.le (hw.on_Icc T) ht
+    have hmem (t : ℝ) (ht : t ∈ Icc (0 : ℝ) T) : w t ∈ closedBall w₀ Cw := by
+      simpa only [mem_closedBall, dist_eq_norm] using
+        (hdisp t ht).trans (div_le_self (Real.sqrt_nonneg _) hα1)
+    have hw0m : w₀ ∈ closedBall w₀ Cw := mem_closedBall_self (Real.sqrt_nonneg _)
+    have hgbdd (t : ℝ) (ht : t ∈ Icc (0 : ℝ) T) : ‖gradient R (α • h (w t))‖ ≤ Bg := by
       have hy : ‖α • h (w t)‖ ≤ Lh * Cw := by
         rw [norm_smul, Real.norm_of_nonneg hα.le, ← sub_zero (h (w t)), ← hh0]
-        exact (mul_le_mul_of_nonneg_left ((hhlip _ (hmem t ht) w₀ (mem_closedBall_self hCw)).trans
+        exact (mul_le_mul_of_nonneg_left ((hhlip _ (hmem t ht) w₀ hw0m).trans
           (mul_le_mul_of_nonneg_left (hdisp t ht) hLh)) hα.le).trans_eq (by field_simp [hα.ne'])
-      have hlip0 : ‖gradient R (α • h (w t)) - gradient R 0‖ ≤ (LR : ℝ) * ‖α • h (w t)‖ := by
-        simpa only [dist_eq_norm, sub_zero] using hRlip.dist_le_mul (α • h (w t)) 0
-      dsimp only [Bg]
       linarith [norm_le_norm_sub_add (gradient R (α • h (w t))) (gradient R 0),
-        mul_le_mul_of_nonneg_left hy LR.coe_nonneg]
-    have hDh0 : ‖fderiv ℝ h w₀‖ ≤ Lh := hDhbdd w₀ (mem_closedBall_self hCw)
-    have hDht : ∀ s ∈ Icc (0 : ℝ) T, ‖fderiv ℝ h (w s) - fderiv ℝ h w₀‖ ≤ LDh * (Cw / α) :=
-      fun s hs => (hDhlip _ (hmem s hs) w₀ (mem_closedBall_self hCw)).trans
-        (mul_le_mul_of_nonneg_left (hdisp s hs) hLDh)
-    have hybd : ∀ t ∈ Icc (0 : ℝ) T, ‖α • h (w t) - α • linModel h w₀ (wbar t)‖ ≤ Cy / α :=
-      fun t ht => finiteHorizon_output_diff_le hA.h_diff hRlip hα hCw hLh hLDh (by positivity)
-        hDh0 (fun s hs => hDhbdd _ (hmem s hs)) hDht hgbdd (hw.on_Icc T) hwb ht
+        mul_le_mul_of_nonneg_left hy LR.coe_nonneg,
+        (by simpa only [dist_eq_norm, sub_zero] using hRlip.dist_le_mul (α • h (w t)) 0 :
+          ‖gradient R (α • h (w t)) - gradient R 0‖ ≤ (LR : ℝ) * ‖α • h (w t)‖)]
+    have hDht (s : ℝ) (hs : s ∈ Icc (0 : ℝ) T) :
+        ‖fderiv ℝ h (w s) - fderiv ℝ h w₀‖ ≤ LDh * (Cw / α) :=
+      (hDhlip _ (hmem s hs) w₀ hw0m).trans (mul_le_mul_of_nonneg_left (hdisp s hs) hLDh)
+    have hybd (t : ℝ) (ht : t ∈ Icc (0 : ℝ) T) :
+        ‖α • h (w t) - α • linModel h w₀ (wbar t)‖ ≤ Cy / α :=
+      (finiteHorizon_output_diff_le hA.h_diff hRlip hα.ne' hLh (by positivity) (by positivity)
+        (hDhbdd w₀ hw0m) (fun s hs => hDhbdd _ (hmem s hs)) hDht hgbdd (hw.on_Icc T) hwb
+        ht).trans_eq (by
+          dsimp only [Cy, gronwallBound]
+          split_ifs <;> ring)
     exact fun t ht => ⟨hdisp t ht, hybd t ht,
-      finiteHorizon_param_diff_le hRlip hα hCw hLh hLDh (by positivity) hCy hDh0
-        hDht hgbdd hybd (hw.on_Icc T) hwb ht⟩
+      (finiteHorizon_param_diff_le hRlip hα hLh (by positivity) (by positivity) (hDhbdd w₀ hw0m)
+        hDht hgbdd hybd (hw.on_Icc T) hwb ht).trans_eq (by field_simp [hα.ne'])⟩
   · exact ⟨0, 0, 0, le_rfl, le_rfl, le_rfl,
       fun _ _ _ _ _ t ht => absurd (ht.1.trans ht.2) (not_le_of_gt hT)⟩
 
